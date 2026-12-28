@@ -34,9 +34,9 @@ from transformers import AutoModelForCausalLM, AutoTokenizer, Trainer, TrainingA
 
 BASE_MODEL = "Qwen/Qwen2.5-1.5B-Instruct"
 ADAPTERS = [
-    ("resume-writer-lora", "resume-writer-lora.jsonl", 4, 384),
-    ("resume-weave-lora", "resume-weave-lora.jsonl", 4, 384),
-    ("resume-parser-lora", "resume-parser-lora.jsonl", 5, 512),
+    ("resume-writer-lora", "resume-writer-lora.jsonl", 6, 384),
+    ("resume-weave-lora", "resume-weave-lora.jsonl", 8, 384),
+    ("resume-parser-lora", "resume-parser-lora.jsonl", 10, 512),
 ]
 
 def find_data_file(filename):
