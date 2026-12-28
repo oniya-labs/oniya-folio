@@ -222,12 +222,12 @@ Resume Summary:`;
     const roleHeader = `${sectionData.title || "Role"}${sectionData.company ? ` at ${sectionData.company}` : ""}`;
     const existing = (sectionData.bullets || []).slice(0, 5).map((b) => `- ${b}`).join("\n");
     const weave = Array.isArray(sectionData.weaveTerms) && sectionData.weaveTerms.length
-      ? ` Naturally include ${sectionData.weaveTerms.join(", ")} where relevant.`
+      ? ` Naturally include ${sectionData.weaveTerms.join(", ")}.`
       : "";
     if (experienceFormat === "sentences") {
-      return `${roleOnlyCtx}\nRole: ${roleHeader}\nRewrite into 2-3 cohesive resume sentences using only facts from the bullets below (no invented skills, no "Experience in" or "Expertise in" openings).${weave}\n${existing}`;
+      return `${roleOnlyCtx}\nRole: ${roleHeader}\nRewrite into 2-3 cohesive resume sentences without inventing facts:${weave ? ` (${weave.trim()})` : ""}\n${existing}`;
     }
-    return `${roleOnlyCtx}\nRole: ${roleHeader}\nSharpen these resume bullets using strong action verbs (one per line starting with "- ", use ONLY facts from the bullets below, never invent skills or start with "Expertise in" / "Experience in").${weave}\n${existing}`;
+    return `${roleOnlyCtx}\nRole: ${roleHeader}\nSharpen these resume bullets (one per line starting with "- ", no invented facts):${weave}\n${existing}`;
   }
 
   if (sectionType === "proj") {
@@ -314,14 +314,22 @@ export async function enhanceWithMink({
     : activeBackendKind === "wasm-simd"
       ? " · CPU (no LoRA)"
       : "";
+  const inputBulletCount = Array.isArray(sectionData?.bullets) ? sectionData.bullets.length : 0;
+  const maxTokens =
+    sectionType === "exp"
+      ? Math.max(70, Math.min(140, (inputBulletCount || 2) * 45))
+      : sectionType === "summary"
+        ? 130
+        : 110;
+
   let fullText = "";
   let tokenCount = 0;
   onProgress?.({ stage: "generating", pct: 0, label: `Generating with ${tierId}${modeTag}...`, preview: "" });
   await eng.generateStream(
     prompt,
     {
-      maxTokens: sectionType === "exp" ? 160 : sectionType === "summary" ? 150 : 120,
-      temperature: jd ? 0.35 : 0.6,
+      maxTokens,
+      temperature: jd ? 0.3 : 0.45,
       think: false,
       useWeb: false,
       useMemory: false,
@@ -345,5 +353,9 @@ export async function enhanceWithMink({
     }
   );
 
-  return cleanMinkOutput(fullText, sectionType, experienceFormat);
+  const cleaned = cleanMinkOutput(fullText, sectionType, experienceFormat);
+  if (sectionType === "exp" && experienceFormat === "bullets" && Array.isArray(cleaned) && inputBulletCount > 0) {
+    return cleaned.slice(0, Math.max(inputBulletCount, 1));
+  }
+  return cleaned;
 }
