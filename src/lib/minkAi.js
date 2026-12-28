@@ -126,8 +126,6 @@ export async function pullAndLoadMink(tierId = "mink-1.5b", backendPref = "gpu",
     });
   }
 
-  // Pre-cache all 3 LoRAs in OPFS once when available locally
-  await Promise.all(Object.keys(LORA_CONFIGS).map((k) => ensureLoraCached(eng, k)));
   const desiredLoraKey = await ensureLoraCached(eng, loraKind);
 
   if (loadedTier !== tierId || (desiredLoraKey && activeLoraKind !== loraKind)) {
@@ -190,22 +188,16 @@ export function buildEnhancePrompt({ sectionType, sectionData, profile, jd, expe
       .replace(/\s*\|\s*LinkedIn.*$/i, "")
       .replace(/\s+at\s+.*$/i, "")
       .trim();
-    const skills = (profile?.skills || []).slice(0, 10).join(", ");
-    const roles = (profile?.experience || [])
-      .slice(0, 3)
-      .map((e) => `${e.title || ""}${e.company ? ` at ${e.company}` : ""}`.trim())
-      .filter(Boolean)
-      .join("; ");
+    const skills = (profile?.skills || []).slice(0, 6).join(", ");
     const source = (sectionData.masterSummary || sectionData.summary || "").trim();
     const weave = Array.isArray(sectionData.weaveTerms) && sectionData.weaveTerms.length
-      ? ` Naturally include these terms: ${sectionData.weaveTerms.join(", ")}.`
+      ? ` Include: ${sectionData.weaveTerms.join(", ")}.`
       : "";
     return `${ctx}
-Candidate Headline: ${cleanHeadline}
-Recent Roles: ${roles || "N/A"}
-Candidate Skills: ${skills || "None"}
-Source Notes: ${source}
-Task: Synthesize a fresh, grammatical 2-3 sentence resume summary (fix any awkward phrasing, do NOT copy Source Notes word-for-word, no cover-letter tone, no colons/labels, no bold markdown, no bullets).${weave}
+Headline: ${cleanHeadline}
+Skills: ${skills || "None"}
+Draft: ${source}
+Task: Rewrite Draft in fresh, grammatical resume prose (2-3 sentences, no cover-letter tone, no labels or bullets).${weave}
 
 Resume Summary:`;
   }
