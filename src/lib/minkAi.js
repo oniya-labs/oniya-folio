@@ -32,6 +32,7 @@ export async function ensureMinkEngine(backendPref = "gpu") {
       wllamaFactory: async () => {
         const { Wllama } = await import("@wllama/wllama");
         return new Wllama({
+          default: "/wasm/wllama.wasm",
           "single-thread/wllama.wasm": "/wasm/single-thread/wllama.wasm",
           "multi-thread/wllama.wasm": "/wasm/multi-thread/wllama.wasm",
         });
@@ -202,16 +203,16 @@ export function buildEnhancePrompt({ sectionType, sectionData, profile, jd, expe
       .replace(/\s*\|\s*LinkedIn.*$/i, "")
       .replace(/\s+at\s+.*$/i, "")
       .trim();
-    const skills = (profile?.skills || []).slice(0, 6).join(", ");
+    const skills = (profile?.skills || []).slice(0, 8).join(", ");
     const source = (sectionData.masterSummary || sectionData.summary || "").trim();
     const weave = Array.isArray(sectionData.weaveTerms) && sectionData.weaveTerms.length
-      ? ` Include: ${sectionData.weaveTerms.join(", ")}.`
+      ? ` Naturally include these terms: ${sectionData.weaveTerms.join(", ")}.`
       : "";
     return `${ctx}
-Headline: ${cleanHeadline}
-Skills: ${skills || "None"}
-Draft: ${source}
-Task: Rewrite Draft in fresh, grammatical resume prose (2-3 sentences, no cover-letter tone, no labels or bullets).${weave}
+Candidate Headline: ${cleanHeadline}
+Candidate Skills: ${skills || "None"}
+Original Summary: ${source}
+Task: Rewrite Original Summary as a cohesive 2-3 sentence resume summary (NOT a cover letter, no "Responsibilities:", no colons or section labels, no bold markdown, no bullets).${weave}
 
 Resume Summary:`;
   }
@@ -267,7 +268,7 @@ export function cleanMinkOutput(rawText, sectionType, experienceFormat = "bullet
   text = text
     .split("\n")
     .map((l) => l.replace(/^[-•*▪◦]+\s*/, "").trim())
-    .filter(Boolean)
+    .filter((l) => l && !/^(?:Candidate\s+)?(?:Headline|Skills|Target\s+Role)\s*:/i.test(l))
     .join(" ")
     .replace(/\b(?:Key\s+)?(?:Responsibilities|Summary|Overview|Profile)\s*:\s*/gi, "")
     .replace(/\s+-\s+/g, " ")
