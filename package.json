@@ -1,0 +1,24 @@
+{
+  "name": "@oniya-labs/oniya-folio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Resume profile builder, JD match scorer, and tailored resume studio powered by Oniya Core UI + Svelte.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@nio-labs/web-sdk": "^0.5.23",
+    "@oniya-labs/ui": "file:../core/packages/ui",
+    "@wllama/wllama": "^2.3.5",
+    "pdfjs-dist": "^4.10.38"
+  },
+  "devDependencies": {
+    "@sveltejs/vite-plugin-svelte": "^5.0.0",
+    "svelte": "^5.16.0",
+    "vite": "^6.0.0"
+  }
+}

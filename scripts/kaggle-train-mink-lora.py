@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""
+Kaggle GPU Multi-LoRA training script for Mink 1.5B (Oniya Folio).
+
+Trains 3 specialized LoRA adapters on a single loaded Qwen/Qwen2.5-1.5B-Instruct base:
+  1. resume-writer-lora.tar.gz
+  2. resume-weave-lora.tar.gz
+  3. resume-parser-lora.tar.gz
+"""
+
+import gc
+import glob
+import os
+import subprocess
+import sys
+import tarfile
+
+def ensure_deps():
+    try:
+        import peft  # noqa: F401
+        import datasets  # noqa: F401
+        import accelerate  # noqa: F401
+    except ImportError:
+        subprocess.check_call(
+            [sys.executable, "-m", "pip", "install", "-q", "peft", "datasets", "accelerate", "transformers"]
+        )
+
+ensure_deps()
+
+import torch
+from datasets import load_dataset
+from peft import LoraConfig, get_peft_model
+from transformers import AutoModelForCausalLM, AutoTokenizer, Trainer, TrainingArguments
+
+BASE_MODEL = "Qwen/Qwen2.5-1.5B-Instruct"
+ADAPTERS = [
+    ("resume-writer-lora", "resume-writer-lora.jsonl", 4, 384),
+    ("resume-weave-lora", "resume-weave-lora.jsonl", 4, 384),
+    ("resume-parser-lora", "resume-parser-lora.jsonl", 5, 512),
+]
+
+def find_data_file(filename):
+    candidates = glob.glob(f"/kaggle/input/**/{filename}", recursive=True)
+    if candidates:
+        return candidates[0]
+    local = os.path.join("data", filename)
+    if os.path.exists(local):
+        return local
+    raise FileNotFoundError(f"Could not find dataset file {filename} in /kaggle/input or ./data")
+
+def detect_device():
+    if torch.cuda.is_available():
+        return "cuda", torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
+    return "cpu", torch.float32
+
+def train_one(base_model, tokenizer, device, dtype, name, data_file, epochs, max_len):
+    data_path = find_data_file(data_file)
+    print(f"\n=== Training {name} from {data_path} (epochs={epochs}, max_len={max_len}) ===")
+
+    lora_cfg = LoraConfig(
+        r=8,
+        lora_alpha=16,
+        target_modules=["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"],
+        lora_dropout=0.05,
+        bias="none",
+        task_type="CAUSAL_LM",
+    )
+    model = get_peft_model(base_model, lora_cfg)
+    model.print_trainable_parameters()
+
+    ds = load_dataset("json", data_files=data_path, split="train")
+
+    def tokenize_row(row):
+        msgs = row["messages"]
+        prompt_text = tokenizer.apply_chat_template(msgs[:-1], tokenize=False, add_generation_prompt=True)
+        full_text = tokenizer.apply_chat_template(msgs, tokenize=False)
+        prompt_ids = tokenizer(prompt_text, truncation=True, max_length=max_len)["input_ids"]
+        full_enc = tokenizer(full_text, truncation=True, max_length=max_len, padding="max_length")
+        input_ids = full_enc["input_ids"]
+        labels = [-100] * len(input_ids)
+        start = min(len(prompt_ids), len(input_ids))
+        for i in range(start, len(input_ids)):
+            if input_ids[i] != tokenizer.pad_token_id:
+                labels[i] = input_ids[i]
+        full_enc["labels"] = labels
+        return full_enc
+
+    tok_ds = ds.map(tokenize_row, remove_columns=ds.column_names)
+
+    out_dir = os.path.join("/kaggle/working", name) if os.path.exists("/kaggle/working") else os.path.join("dist-lora", name)
+    ckpt_dir = out_dir + "-ckpt"
+
+    train_args = TrainingArguments(
+        output_dir=ckpt_dir,
+        num_train_epochs=epochs,
+        per_device_train_batch_size=4,
+        learning_rate=2e-4,
+        fp16=(dtype == torch.float16),
+        bf16=(dtype == torch.bfloat16),
+        logging_steps=10,
+        save_strategy="no",
+        report_to="none",
+    )
+
+    trainer = Trainer(model=model, args=train_args, train_dataset=tok_ds)
+    trainer.train()
+
+    os.makedirs(out_dir, exist_ok=True)
+    model.save_pretrained(out_dir)
+    tokenizer.save_pretrained(out_dir)
+
+    tar_path = out_dir + ".tar.gz"
+    with tarfile.open(tar_path, "w:gz") as tar:
+        tar.add(out_dir, arcname=os.path.basename(out_dir))
+    print(f"[Saved] {tar_path} ({os.path.getsize(tar_path)} bytes)")
+
+    # Cleanly unwrap PEFT adapter from base_model for the next LoRA
+    unwrapped = model.unload()
+    del model, trainer, tok_ds, ds
+    gc.collect()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
+    return unwrapped
+
+def main():
+    device, dtype = detect_device()
+    print(f"[Oniya Folio 3-LoRA Trainer] device={device} dtype={dtype} base={BASE_MODEL}")
+
+    tokenizer = AutoTokenizer.from_pretrained(BASE_MODEL)
+    if tokenizer.pad_token is None:
+        tokenizer.pad_token = tokenizer.eos_token
+
+    base_model = AutoModelForCausalLM.from_pretrained(BASE_MODEL, torch_dtype=dtype).to(device)
+
+    for name, data_file, epochs, max_len in ADAPTERS:
+        base_model = train_one(base_model, tokenizer, device, dtype, name, data_file, epochs, max_len)
+
+    print("\nAll 3 LoRA archives built successfully!")
+
+if __name__ == "__main__":
+    main()

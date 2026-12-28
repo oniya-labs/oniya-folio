@@ -1,0 +1,72 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { parseResumeText, parseJobDescription } from "../src/lib/parser.js";
+import { scoreProfileAgainstJD } from "../src/lib/scorer.js";
+import { tailorProfile, profileToMarkdown } from "../src/lib/tailor.js";
+
+const SAMPLE_RESUME = `
+Jordan Lee
+Full-Stack Engineer
+jordan@example.com
+
+Summary
+Engineer with 4 years building TypeScript and PostgreSQL applications.
+
+Skills
+TypeScript, React, Node.js, PostgreSQL, Git
+
+Experience
+Software Engineer | Nimbus Labs | Jan 2022 - Present
+- Built React dashboards serving 25k users.
+- Reduced PostgreSQL query time by 35%.
+
+Education
+B.S. Computer Science, Tech University, 2021
+`;
+
+const SAMPLE_JD = `
+Senior Full-Stack Engineer
+Company: Orbital Systems
+We are looking for a Senior Engineer with 3+ years experience in TypeScript, Svelte, Rust, Docker, Kubernetes, and PostgreSQL.
+- Architect scalable REST APIs and CI/CD pipelines.
+Preferred:
+- WebGPU or Observability experience.
+`;
+
+test("parses resume sections, contact, skills, experience, and education", () => {
+  const p = parseResumeText(SAMPLE_RESUME);
+  assert.equal(p.name, "Jordan Lee");
+  assert.equal(p.email, "jordan@example.com");
+  assert.ok(p.skills.includes("TypeScript"));
+  assert.ok(p.skills.includes("PostgreSQL"));
+  assert.equal(p.experience.length, 1);
+  assert.equal(p.experience[0].company, "Nimbus Labs");
+  assert.equal(p.education.length, 1);
+  assert.equal(p.education[0].period, "2021");
+});
+
+test("parses JD and computes deterministic before/after tailoring score delta", async () => {
+  const p = parseResumeText(SAMPLE_RESUME);
+  const jd = parseJobDescription(SAMPLE_JD);
+  assert.equal(jd.title, "Senior Full-Stack Engineer");
+  assert.equal(jd.company, "Orbital Systems");
+  assert.equal(jd.minYears, 3);
+  assert.ok(jd.mustHaveSkills.includes("Rust"));
+  assert.ok(jd.mustHaveSkills.includes("Docker"));
+
+  const before = scoreProfileAgainstJD(p, jd);
+  assert.ok(before.missingSkills.includes("Rust"));
+  assert.ok(before.missingSkills.includes("Docker"));
+
+  const res = await tailorProfile(p, jd, {
+    selectedSkills: ["Rust", "Docker", "Svelte"],
+    extraNotes: "Led containerized deployments",
+    mode: "dataset",
+  });
+
+  assert.ok(res.afterScore.total > res.beforeScore.total, `expected ${res.afterScore.total} > ${res.beforeScore.total}`);
+  assert.ok(res.delta > 0);
+  assert.ok(res.tailoredProfile.skills.includes("Rust"));
+  assert.ok(res.tailoredProfile.skills.includes("Docker"));
+  assert.ok(profileToMarkdown(res.tailoredProfile).includes("## Experience"));
+});
