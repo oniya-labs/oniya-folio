@@ -68,6 +68,25 @@ const LORA_CONFIGS = {
 
 let activeLoraKind = null;
 
+async function gzipBytes(raw) {
+  const cs = new CompressionStream("gzip");
+  const abPromise = new Response(cs.readable).arrayBuffer();
+  const writer = cs.writable.getWriter();
+  await Promise.all([abPromise, writer.write(raw).then(() => writer.close())]);
+  return new Uint8Array(await abPromise);
+}
+
+function isTarArchive(bytes) {
+  if (bytes.byteLength < 512) return false;
+  return (
+    bytes[257] === 0x75 && // u
+    bytes[258] === 0x73 && // s
+    bytes[259] === 0x74 && // t
+    bytes[260] === 0x61 && // a
+    bytes[261] === 0x72    // r
+  );
+}
+
 async function ensureLoraCached(eng, kind) {
   const cfg = LORA_CONFIGS[kind];
   if (!cfg || !eng?.storage) return undefined;
@@ -75,11 +94,16 @@ async function ensureLoraCached(eng, kind) {
     if (!(await eng.storage.has(cfg.key))) {
       const resp = await fetch(cfg.url);
       if (resp.ok) {
-        const bytes = new Uint8Array(await resp.arrayBuffer());
-        // Verify gzip magic bytes (0x1f 0x8b) so Vite HTML fallbacks are never cached as LoRAs
-        if (bytes.byteLength > 2 && bytes[0] === 0x1f && bytes[1] === 0x8b) {
-          await eng.storage.put(cfg.key, bytes);
+        let bytes = new Uint8Array(await resp.arrayBuffer());
+        // Vite serves .tar.gz with `Content-Encoding: gzip`, so fetch() transparently gunzips to raw .tar.
+        if (!(bytes.byteLength > 2 && bytes[0] === 0x1f && bytes[1] === 0x8b)) {
+          if (isTarArchive(bytes)) {
+            bytes = await gzipBytes(bytes);
+          } else {
+            return undefined;
+          }
         }
+        await eng.storage.put(cfg.key, bytes);
       }
     }
     if (await eng.storage.has(cfg.key)) return cfg.key;
@@ -261,21 +285,22 @@ export async function enhanceWithMink({
   const eng = await ensureMinkEngine(backendPref);
   const prompt = buildEnhancePrompt({ sectionType, sectionData, profile, jd, experienceFormat });
 
+  const loraTag = activeLoraKind ? ` · ${activeLoraKind} LoRA` : "";
   let fullText = "";
   let tokenCount = 0;
-  onProgress?.({ stage: "generating", pct: 0, label: `Generating with ${tierId}...`, preview: "" });
+  onProgress?.({ stage: "generating", pct: 0, label: `Generating with ${tierId}${loraTag}...`, preview: "" });
   await eng.generateStream(
     prompt,
     {
       maxTokens: sectionType === "exp" ? 160 : sectionType === "summary" ? 150 : 120,
-      temperature: jd ? 0.28 : 0.45,
+      temperature: jd ? 0.35 : 0.55,
       think: false,
       useWeb: false,
       useMemory: false,
       signal,
       onStage: (stageLabel) => {
         if (tokenCount === 0) {
-          onProgress?.({ stage: "generating", pct: 5, label: stageLabel || `Thinking with ${tierId}...`, preview: "" });
+          onProgress?.({ stage: "generating", pct: 5, label: stageLabel || `Thinking with ${tierId}${loraTag}...`, preview: "" });
         }
       },
     },
@@ -285,7 +310,7 @@ export async function enhanceWithMink({
       onProgress?.({
         stage: "generating",
         pct: Math.min(95, Math.round((tokenCount / (sectionType === "exp" ? 220 : 140)) * 100)),
-        label: `Generating with ${tierId} (${tokenCount} tokens)...`,
+        label: `Generating with ${tierId}${loraTag} (${tokenCount} tokens)...`,
         preview: fullText,
       });
       onToken?.(fullText);

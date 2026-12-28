@@ -1,3 +1,8 @@
+<script module>
+  // Persists across tab switches within the same SPA session, but resets on page reload
+  const sessionEnhancedMap = {};
+</script>
+
 <script>
   import { oniyaDropzone } from "@oniya-labs/ui/svelte";
   import { extractTextFromFile, parseResumeText } from "../lib/parser.js";
@@ -8,18 +13,9 @@
   let statusMsg = $state("");
   let rawDraft = $state("");
   let showPaste = $state(false);
-  const ENHANCED_MAP_KEY = "oniya-folio-enhanced-fields-v1";
-  function loadEnhancedMap() {
-    try {
-      const raw = localStorage.getItem(ENHANCED_MAP_KEY);
-      return raw ? JSON.parse(raw) : {};
-    } catch {
-      return {};
-    }
-  }
 
   let enhancingKey = $state("");
-  let enhancedMap = $state(loadEnhancedMap());
+  let enhancedMap = $state({ ...sessionEnhancedMap });
   let enhanceErrorKey = $state("");
   let enhanceErrorMsg = $state("");
   let enhanceElapsed = $state(0);
@@ -61,8 +57,8 @@
       if (enhanced && (!Array.isArray(enhanced) || enhanced.length > 0)) {
         applyResult(enhanced);
         onSaveProfile?.(profile);
-        enhancedMap = { ...enhancedMap, [key]: true };
-        try { localStorage.setItem(ENHANCED_MAP_KEY, JSON.stringify(enhancedMap)); } catch {}
+        sessionEnhancedMap[key] = true;
+        enhancedMap = { ...sessionEnhancedMap };
       } else {
         enhanceErrorKey = key;
         enhanceErrorMsg = "Mink returned an empty response — please try again.";
