@@ -276,6 +276,7 @@ export function cleanMinkOutput(rawText, sectionType, experienceFormat = "bullet
     .join(" ")
     .replace(/\b(?:Key\s+)?(?:Responsibilities|Summary|Overview|Profile|Experience|Qualifications|Technical\s+Expertise|Team\s+Management|Core\s+Competencies)\s*:\s*/gi, "")
     .replace(/\s+-\s+/g, " ")
+    .replace(/\bSetted\b/g, "Set")
     .replace(/\s{2,}/g, " ")
     .trim();
 
@@ -329,7 +330,7 @@ export async function enhanceWithMink({
     prompt,
     {
       maxTokens,
-      temperature: jd ? 0.3 : 0.45,
+      temperature: jd ? 0.3 : 0.65,
       think: false,
       useWeb: false,
       useMemory: false,
