@@ -1,8 +1,15 @@
 // Browser-local Mink AI runtime powered by @nio-labs/web-sdk + @wllama/wllama (WebGPU + WASM SIMD)
 
-let engine = null;
-let enginePref = null;
-let loadedTier = null;
+const _hmr = (globalThis.__oniyaMinkState ??= {
+  engine: null,
+  enginePref: null,
+  loadedTier: null,
+  activeLoraKind: null,
+  activeBackendKind: null,
+});
+let engine = _hmr.engine;
+let enginePref = _hmr.enginePref;
+let loadedTier = _hmr.loadedTier;
 
 export const MINK_TIERS = [
   { id: "mink-1.5b", label: "Mink 1.5B", desc: "Local 1.5B model on WebGPU / WASM SIMD" },
@@ -66,7 +73,8 @@ const LORA_CONFIGS = {
   parser: { key: "resume-parser-lora-v1.tar.gz", url: "/lora/resume-parser-lora.tar.gz" },
 };
 
-let activeLoraKind = null;
+let activeLoraKind = _hmr.activeLoraKind;
+let activeBackendKind = _hmr.activeBackendKind;
 
 async function gzipBytes(raw) {
   const cs = new CompressionStream("gzip");
@@ -132,8 +140,14 @@ export async function pullAndLoadMink(tierId = "mink-1.5b", backendPref = "gpu",
     onProgress?.({ stage: "loading", pct: 100, label: `Loading ${tierId} (${loraKind} LoRA)...` });
     const loaded = await eng.load(tierId, desiredLoraKey);
     loadedTier = tierId;
+    _hmr.engine = eng;
+    _hmr.enginePref = backendPref;
+    _hmr.loadedTier = tierId;
     const loraActive = Boolean(loaded?.loraName && !loaded?.loraFallbackReason);
     activeLoraKind = loraActive ? loraKind : null;
+    activeBackendKind = loaded?.backend || (backendPref === "cpu" ? "wasm-simd" : "webgpu");
+    _hmr.activeLoraKind = activeLoraKind;
+    _hmr.activeBackendKind = activeBackendKind;
     console.info("[MinkAI] Loaded:", {
       tierId,
       backend: loaded?.backend,
@@ -290,22 +304,26 @@ export async function enhanceWithMink({
   const eng = await ensureMinkEngine(backendPref);
   const prompt = buildEnhancePrompt({ sectionType, sectionData, profile, jd, experienceFormat });
 
-  const loraTag = activeLoraKind ? ` · ${activeLoraKind} LoRA` : "";
+  const modeTag = activeLoraKind
+    ? ` · ${activeLoraKind} LoRA`
+    : activeBackendKind === "wasm-simd"
+      ? " · CPU (no LoRA)"
+      : "";
   let fullText = "";
   let tokenCount = 0;
-  onProgress?.({ stage: "generating", pct: 0, label: `Generating with ${tierId}${loraTag}...`, preview: "" });
+  onProgress?.({ stage: "generating", pct: 0, label: `Generating with ${tierId}${modeTag}...`, preview: "" });
   await eng.generateStream(
     prompt,
     {
       maxTokens: sectionType === "exp" ? 160 : sectionType === "summary" ? 150 : 120,
-      temperature: jd ? 0.35 : 0.55,
+      temperature: jd ? 0.35 : 0.6,
       think: false,
       useWeb: false,
       useMemory: false,
       signal,
       onStage: (stageLabel) => {
         if (tokenCount === 0) {
-          onProgress?.({ stage: "generating", pct: 5, label: stageLabel || `Thinking with ${tierId}${loraTag}...`, preview: "" });
+          onProgress?.({ stage: "generating", pct: 5, label: stageLabel || `Thinking with ${tierId}${modeTag}...`, preview: "" });
         }
       },
     },
@@ -315,7 +333,7 @@ export async function enhanceWithMink({
       onProgress?.({
         stage: "generating",
         pct: Math.min(95, Math.round((tokenCount / (sectionType === "exp" ? 220 : 140)) * 100)),
-        label: `Generating with ${tierId}${loraTag} (${tokenCount} tokens)...`,
+        label: `Generating with ${tierId}${modeTag} (${tokenCount} tokens)...`,
         preview: fullText,
       });
       onToken?.(fullText);
