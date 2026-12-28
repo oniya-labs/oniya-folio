@@ -134,12 +134,19 @@ export async function pullAndLoadMink(tierId = "mink-1.5b", backendPref = "gpu",
     onProgress?.({ stage: "loading", pct: 100, label: `Loading ${tierId} (${loraKind} LoRA)...` });
     const loaded = await eng.load(tierId, desiredLoraKey);
     loadedTier = tierId;
-    activeLoraKind = desiredLoraKey ? loraKind : null;
+    const loraActive = Boolean(loaded?.loraName && !loaded?.loraFallbackReason);
+    activeLoraKind = loraActive ? loraKind : null;
+    console.info("[MinkAI] Loaded:", {
+      tierId,
+      backend: loaded?.backend,
+      loraName: loaded?.loraName,
+      loraFallbackReason: loaded?.loraFallbackReason,
+    });
     return {
       backend: loaded?.backend || (backendPref === "cpu" ? "wasm-simd" : "webgpu"),
       tierId,
       loraKind: activeLoraKind,
-      hasLora: Boolean(loaded?.lora || loaded?.loraName || desiredLoraKey),
+      hasLora: loraActive,
     };
   }
 
@@ -184,15 +191,21 @@ export function buildEnhancePrompt({ sectionType, sectionData, profile, jd, expe
       .replace(/\s+at\s+.*$/i, "")
       .trim();
     const skills = (profile?.skills || []).slice(0, 10).join(", ");
+    const roles = (profile?.experience || [])
+      .slice(0, 3)
+      .map((e) => `${e.title || ""}${e.company ? ` at ${e.company}` : ""}`.trim())
+      .filter(Boolean)
+      .join("; ");
     const source = (sectionData.masterSummary || sectionData.summary || "").trim();
     const weave = Array.isArray(sectionData.weaveTerms) && sectionData.weaveTerms.length
       ? ` Naturally include these terms: ${sectionData.weaveTerms.join(", ")}.`
       : "";
     return `${ctx}
 Candidate Headline: ${cleanHeadline}
+Recent Roles: ${roles || "N/A"}
 Candidate Skills: ${skills || "None"}
-Original Summary: ${source}
-Task: Rewrite Original Summary as a cohesive 2-3 sentence resume summary (NOT a cover letter, no "Responsibilities:", no colons or section labels, no bold markdown, no bullets).${weave}
+Source Notes: ${source}
+Task: Synthesize a fresh, grammatical 2-3 sentence resume summary (fix any awkward phrasing, do NOT copy Source Notes word-for-word, no cover-letter tone, no colons/labels, no bold markdown, no bullets).${weave}
 
 Resume Summary:`;
   }
