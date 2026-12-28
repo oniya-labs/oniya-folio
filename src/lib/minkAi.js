@@ -220,10 +220,13 @@ Resume Summary:`;
   if (sectionType === "exp") {
     const roleHeader = `${sectionData.title || "Role"}${sectionData.company ? ` at ${sectionData.company}` : ""}`;
     const existing = (sectionData.bullets || []).slice(0, 5).map((b) => `- ${b}`).join("\n");
+    const weave = Array.isArray(sectionData.weaveTerms) && sectionData.weaveTerms.length
+      ? ` and naturally include ${sectionData.weaveTerms.join(", ")}`
+      : "";
     if (experienceFormat === "sentences") {
-      return `${ctx}\nRole: ${roleHeader}\nRewrite into 2-3 cohesive resume sentences without inventing facts:\n${existing}`;
+      return `${ctx}\nRole: ${roleHeader}\nRewrite into 2-3 cohesive resume sentences without inventing facts${weave}:\n${existing}`;
     }
-    return `${ctx}\nRole: ${roleHeader}\nSharpen these resume bullets (one per line starting with "- ", no invented facts):\n${existing}`;
+    return `${ctx}\nRole: ${roleHeader}\nSharpen these resume bullets${weave} (one per line starting with "- ", no invented facts):\n${existing}`;
   }
 
   if (sectionType === "proj") {
@@ -270,7 +273,7 @@ export function cleanMinkOutput(rawText, sectionType, experienceFormat = "bullet
     .map((l) => l.replace(/^[-•*▪◦]+\s*/, "").trim())
     .filter((l) => l && !/^(?:Candidate\s+)?(?:Headline|Skills|Target\s+Role)\s*:/i.test(l))
     .join(" ")
-    .replace(/\b(?:Key\s+)?(?:Responsibilities|Summary|Overview|Profile)\s*:\s*/gi, "")
+    .replace(/\b(?:Key\s+)?(?:Responsibilities|Summary|Overview|Profile|Experience|Qualifications|Technical\s+Expertise|Team\s+Management|Core\s+Competencies)\s*:\s*/gi, "")
     .replace(/\s+-\s+/g, " ")
     .replace(/\s{2,}/g, " ")
     .trim();

@@ -49,12 +49,39 @@
 
     const termsToWeave = keywordsToWeave.length ? keywordsToWeave : skillsToAdd;
     selectedMissing = [];
-    if (termsToWeave.length) {
-      await handleEnhance("summary", "summary", {
-        summary: activeProfile.summary,
-        masterSummary: profile.summary,
-        weaveTerms: termsToWeave,
-      });
+    if (!termsToWeave.length) return;
+
+    const expList = activeProfile.experience || [];
+    const hasExp = expList.length > 0;
+    const sumTerms = hasExp ? termsToWeave.slice(0, Math.ceil(termsToWeave.length / 2)) : termsToWeave;
+    const expTerms = hasExp ? termsToWeave.slice(Math.ceil(termsToWeave.length / 2)) : [];
+
+    // Weave first half into Summary and commit directly
+    if (sumTerms.length) {
+      await handleEnhance(
+        "summary",
+        "summary",
+        {
+          summary: activeProfile.summary,
+          masterSummary: profile.summary,
+          weaveTerms: sumTerms,
+          autoCommit: true,
+        }
+      );
+    }
+
+    // Weave remaining terms into the latest Experience role and commit directly
+    if (expTerms.length && hasExp) {
+      const topRole = expList[0];
+      await handleEnhance(
+        "exp",
+        `exp:${topRole.id}`,
+        {
+          ...topRole,
+          weaveTerms: expTerms,
+          autoCommit: true,
+        }
+      );
     }
   }
 
@@ -107,20 +134,46 @@
             nextText = `${nextText.replace(/\.$/, "")}, with focus on ${missingFromOut.join(", ")}.`;
           }
         }
-        startEdit("summary", { summary: nextText });
+        if (sectionData.autoCommit) {
+          commitProfile({ summary: nextText });
+        } else {
+          startEdit("summary", { summary: nextText });
+        }
       } else if (sectionType === "skills") {
         const list = Array.isArray(enhanced) && enhanced.length ? enhanced : sectionData.skills;
         startEdit("skills", { skillsText: list.join(", ") });
       } else if (sectionType === "exp") {
-        const bulletsText = Array.isArray(enhanced)
-          ? enhanced.join("\n")
-          : String(enhanced || (sectionData.bullets || []).join("\n"));
-        startEdit(`exp:${sectionData.id}`, {
-          title: sectionData.title || "",
-          company: sectionData.company || "",
-          period: sectionData.period || "",
-          bulletsText,
-        });
+        const bulletsArr = Array.isArray(enhanced)
+          ? enhanced
+          : String(enhanced || (sectionData.bullets || []).join("\n"))
+              .split("\n")
+              .map((s) => s.replace(/^[-•*]\s*/, "").trim())
+              .filter(Boolean);
+        if (sectionData.autoCommit) {
+          let finalBullets = [...bulletsArr];
+          if (Array.isArray(sectionData.weaveTerms) && sectionData.weaveTerms.length) {
+            const joined = finalBullets.join(" ");
+            const missingExp = sectionData.weaveTerms.filter(
+              (t) => !new RegExp(`\\b${t.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\$&")}\\b`, "i").test(joined)
+            );
+            if (missingExp.length && finalBullets.length) {
+              const lastIdx = finalBullets.length - 1;
+              finalBullets[lastIdx] = `${finalBullets[lastIdx].replace(/\.$/, "")}, covering ${missingExp.join(", ")}.`;
+            }
+          }
+          commitProfile({
+            experience: (activeProfile.experience || []).map((e) =>
+              e.id === sectionData.id ? { ...e, bullets: finalBullets } : e
+            ),
+          });
+        } else {
+          startEdit(`exp:${sectionData.id}`, {
+            title: sectionData.title || "",
+            company: sectionData.company || "",
+            period: sectionData.period || "",
+            bulletsText: bulletsArr.join("\n"),
+          });
+        }
       } else if (sectionType === "proj") {
         startEdit(`proj:${sectionData.id}`, {
           name: sectionData.name || "",
