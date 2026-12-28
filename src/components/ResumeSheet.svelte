@@ -129,15 +129,7 @@
       });
 
       if (sectionType === "summary") {
-        let nextText = String(enhanced || sectionData.summary || "").trim();
-        if (Array.isArray(sectionData.weaveTerms) && sectionData.weaveTerms.length) {
-          const missingFromOut = sectionData.weaveTerms.filter(
-            (t) => !new RegExp(`\\b${t.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\$&")}\\b`, "i").test(nextText)
-          );
-          if (missingFromOut.length) {
-            nextText = `${nextText.replace(/\.$/, "")}, with focus on ${missingFromOut.join(", ")}.`;
-          }
-        }
+        const nextText = String(enhanced || sectionData.summary || "").trim();
         if (sectionData.autoCommit) {
           commitProfile({ summary: nextText });
         } else {
@@ -158,21 +150,10 @@
               .map((s) => s.replace(/^[-•*]\s*/, "").trim())
               .filter(Boolean);
         if (sectionData.autoCommit) {
-          let finalBullets = [...bulletsArr];
-          if (Array.isArray(sectionData.weaveTerms) && sectionData.weaveTerms.length) {
-            const joined = finalBullets.join(" ");
-            const missingExp = sectionData.weaveTerms.filter(
-              (t) => !new RegExp(`\\b${t.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\$&")}\\b`, "i").test(joined)
-            );
-            if (missingExp.length && finalBullets.length) {
-              const lastIdx = finalBullets.length - 1;
-              finalBullets[lastIdx] = `${finalBullets[lastIdx].replace(/\.$/, "")}, covering ${missingExp.join(", ")}.`;
-            }
-          }
           commitProfile({
             experience: (activeProfile.experience || []).map((e, i) =>
               (sectionData.id && e.id === sectionData.id) || (typeof sectionData.expIndex === "number" && i === sectionData.expIndex)
-                ? { ...e, bullets: finalBullets }
+                ? { ...e, bullets: bulletsArr }
                 : e
             ),
           });
