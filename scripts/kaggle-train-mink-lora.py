@@ -93,13 +93,16 @@ def train_one(base_model, tokenizer, device, dtype, name, data_file, epochs, max
     train_args = TrainingArguments(
         output_dir=ckpt_dir,
         num_train_epochs=epochs,
-        per_device_train_batch_size=4,
+        per_device_train_batch_size=2,
+        gradient_accumulation_steps=2,
+        gradient_checkpointing=True,
         learning_rate=2e-4,
         fp16=(dtype == torch.float16),
         bf16=(dtype == torch.bfloat16),
         logging_steps=10,
         save_strategy="no",
         report_to="none",
+        dataloader_pin_memory=False,
     )
 
     trainer = Trainer(model=model, args=train_args, train_dataset=tok_ds)
@@ -125,12 +128,19 @@ def train_one(base_model, tokenizer, device, dtype, name, data_file, epochs, max
 def main():
     device, dtype = detect_device()
     print(f"[Oniya Folio 3-LoRA Trainer] device={device} dtype={dtype} base={BASE_MODEL}")
+    if device != "cuda":
+        raise RuntimeError("CUDA GPU is required. In Colab: Runtime -> Change runtime type -> T4 GPU.")
 
     tokenizer = AutoTokenizer.from_pretrained(BASE_MODEL)
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
 
-    base_model = AutoModelForCausalLM.from_pretrained(BASE_MODEL, torch_dtype=dtype).to(device)
+    base_model = AutoModelForCausalLM.from_pretrained(
+        BASE_MODEL,
+        torch_dtype=dtype,
+        low_cpu_mem_usage=True,
+    ).to(device)
+    base_model.enable_input_require_grads()
 
     for name, data_file, epochs, max_len in ADAPTERS:
         base_model = train_one(base_model, tokenizer, device, dtype, name, data_file, epochs, max_len)
