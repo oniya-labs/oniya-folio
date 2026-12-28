@@ -145,7 +145,11 @@
         }
       } else if (sectionType === "skills") {
         const list = Array.isArray(enhanced) && enhanced.length ? enhanced : sectionData.skills;
-        startEdit("skills", { skillsText: list.join(", ") });
+        if (sectionData.autoCommit) {
+          commitProfile({ skills: list });
+        } else {
+          startEdit("skills", { skillsText: list.join(", ") });
+        }
       } else if (sectionType === "exp") {
         const bulletsArr = Array.isArray(enhanced)
           ? enhanced
@@ -243,6 +247,40 @@
     commitProfile({ summary: nextSummary });
   }
 
+  function resetToDefault() {
+    if (aiBusyKey) return;
+    selectedMissing = [];
+    editingSection = null;
+    draft = {};
+    onProfileEdit?.(structuredClone($state.snapshot(profile)));
+    copyMsg = "Reset to master profile.";
+    setTimeout(() => (copyMsg = ""), 2500);
+  }
+
+  async function rerenderWithMink() {
+    if (aiBusyKey) return;
+    await handleEnhance("summary", "summary", {
+      summary: profile.summary || activeProfile.summary,
+      masterSummary: profile.summary,
+      autoCommit: true,
+    });
+    if ((activeProfile.skills || []).length) {
+      await handleEnhance("skills", "skills", {
+        skills: activeProfile.skills,
+        autoCommit: true,
+      });
+    }
+    const expList = activeProfile.experience || [];
+    if (expList.length) {
+      const topRole = expList[0];
+      await handleEnhance("exp", `exp:${topRole.id || 0}`, {
+        ...topRole,
+        expIndex: 0,
+        autoCommit: true,
+      });
+    }
+  }
+
   async function copyMarkdown() {
     await navigator.clipboard.writeText(profileToMarkdown(activeProfile, { experienceFormat }));
     copyMsg = "Copied Markdown to clipboard.";
@@ -295,6 +333,30 @@
             Summary Sentences
           </button>
         </div>
+        <button
+          class="on-btn"
+          data-variant="ghost"
+          data-size="sm"
+          type="button"
+          disabled={Boolean(aiBusyKey)}
+          onclick={resetToDefault}
+          title="Reset tailored resume back to your master profile"
+        >
+          <i class="on-icon on-icon-rotate-ccw" style="--on-icon-size:14px" aria-hidden="true"></i>
+          Reset to Default
+        </button>
+        <button
+          class="on-btn"
+          data-variant="ghost"
+          data-size="sm"
+          type="button"
+          disabled={Boolean(aiBusyKey)}
+          onclick={rerenderWithMink}
+          title="Re-render Summary, Skills, and top Experience role with Mink"
+        >
+          <i class="on-icon on-icon-sparkles" style="--on-icon-size:14px" aria-hidden="true"></i>
+          Re-render with Mink
+        </button>
         <button class="on-btn" data-variant="ghost" data-size="sm" type="button" onclick={copyMarkdown}>
           <i class="on-icon on-icon-copy" style="--on-icon-size:14px" aria-hidden="true"></i>
           Copy Markdown
