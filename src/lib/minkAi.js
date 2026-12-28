@@ -252,7 +252,7 @@ export function cleanMinkOutput(rawText, sectionType, experienceFormat = "bullet
   if (sectionType === "exp" && experienceFormat === "bullets") {
     return text
       .split("\n")
-      .map((l) => l.replace(/^[-•*▪◦\d.)]+\s*/, "").trim())
+      .map((l) => l.replace(/^(?:[-•*▪◦]+\s*|\d+[.)]\s*)+/, "").trim())
       .filter((l) => l.length > 4);
   }
 

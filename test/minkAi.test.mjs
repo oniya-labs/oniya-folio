@@ -42,7 +42,7 @@ test("buildEnhancePrompt includes both JD and Candidate Profile context", () => 
 });
 
 test("cleanMinkOutput normalizes bullets and skills cleanly", () => {
-  const bullets = cleanMinkOutput("- Built Rust services.\n- Tuned PostgreSQL queries.", "exp", "bullets");
+  const bullets = cleanMinkOutput("- - Built Rust services.\n• - Tuned PostgreSQL queries.", "exp", "bullets");
   assert.deepEqual(bullets, ["Built Rust services.", "Tuned PostgreSQL queries."]);
 
   const skills = cleanMinkOutput("Ordered Skills: Rust, PostgreSQL, TypeScript", "skills");
