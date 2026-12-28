@@ -48,8 +48,10 @@
     }
 
     const termsToWeave = keywordsToWeave.length ? keywordsToWeave : skillsToAdd;
-    selectedMissing = [];
-    if (!termsToWeave.length) return;
+    if (!termsToWeave.length) {
+      selectedMissing = [];
+      return;
+    }
 
     const expList = activeProfile.experience || [];
     const hasExp = expList.length > 0;
@@ -75,14 +77,16 @@
       const topRole = expList[0];
       await handleEnhance(
         "exp",
-        `exp:${topRole.id}`,
+        `exp:${topRole.id || 0}`,
         {
           ...topRole,
+          expIndex: 0,
           weaveTerms: expTerms,
           autoCommit: true,
         }
       );
     }
+    selectedMissing = [];
   }
 
   function stopAiTimer() {
@@ -162,8 +166,10 @@
             }
           }
           commitProfile({
-            experience: (activeProfile.experience || []).map((e) =>
-              e.id === sectionData.id ? { ...e, bullets: finalBullets } : e
+            experience: (activeProfile.experience || []).map((e, i) =>
+              (sectionData.id && e.id === sectionData.id) || (typeof sectionData.expIndex === "number" && i === sectionData.expIndex)
+                ? { ...e, bullets: finalBullets }
+                : e
             ),
           });
         } else {
