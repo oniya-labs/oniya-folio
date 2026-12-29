@@ -218,7 +218,7 @@ export function buildEnhancePrompt({ sectionType, sectionData, profile, jd, expe
 Candidate Headline: ${cleanHeadline}
 Candidate Skills: ${skills || "None"}
 ${expDigest ? `Candidate Experience: ${expDigest}\n` : ""}Original Summary: ${source}
-Task: Rewrite Original Summary as a cohesive, grammatical 2-3 sentence resume summary aligned with Candidate Experience and Candidate Skills (NOT a cover letter, no "Responsibilities:", no colons or section labels, no bold markdown, no bullets).${weave}
+Task: Rewrite Original Summary as a cohesive, grammatical 2-3 sentence resume summary in third-person resume voice (no "I" or "I've", start with a complete sentence rather than a title-list opener, avoid repeating company names, NOT a cover letter, no "Responsibilities:", no colons or section labels, no bold markdown, no bullets) aligned with Candidate Experience and Candidate Skills.${weave}
 
 Resume Summary:`;
   }
