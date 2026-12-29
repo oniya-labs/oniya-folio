@@ -227,7 +227,7 @@ export function buildEnhancePrompt({
 Candidate Headline: ${cleanHeadline}
 Candidate Skills: ${skills || "None"}
 ${expDigest ? `Candidate Experience: ${expDigest}\n` : ""}Original Summary: ${source}${extraLine}
-Task: Rewrite Original Summary as a cohesive, grammatical 2-3 sentence resume summary in third-person resume voice (no "I" or "I've", start with a complete sentence rather than a title-list opener, avoid repeating company names, NOT a cover letter, no "Responsibilities:", no colons or section labels, no bold markdown, no bullets) aligned with Candidate Experience and Candidate Skills.${weave}${extra ? ` Follow Custom Instruction: ${extra}.` : ""}
+Task: Rewrite Original Summary as a cohesive, executive-level 2-3 sentence resume summary in crisp third-person voice (NO "I", "I have", or "I've"; use strong active verbs like "Architect", "Direct", "Scale"; avoid filler like "that build them" or "efficiency and productivity"; start with a complete sentence, NOT a title-list opener, no cover-letter tone, no colons or section labels, no bold markdown, no bullets) aligned with Candidate Experience and Candidate Skills.${weave}${extra ? ` Follow Custom Instruction: ${extra}.` : ""}
 
 Resume Summary:`;
   }
