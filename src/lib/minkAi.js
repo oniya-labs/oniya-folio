@@ -250,7 +250,7 @@ export function buildEnhancePrompt({
 Candidate Headline: ${cleanHeadline}
 Candidate Skills: ${skills || "None"}
 ${expDigest ? `Recent Roles: ${expDigest}\n` : ""}Original Summary: ${source}${extraLine}
-Task: Rewrite and elevate Original Summary into 3-4 rich, high-impact third-person executive resume sentences in ${tone || "executive"} tone (do not copy Original Summary verbatim; convert any first-person phrasing into active third-person verbs; complete prose sentences only, no pipe separators, no semicolon lists, no headings, no colons, no markdown, no bullets) incorporating Recent Roles and Candidate Skills.${weave}${extra ? ` Follow Custom Instruction: ${extra}.` : ""}
+Task: Rewrite and elevate Original Summary into 4 detailed, high-impact third-person executive resume sentences (75-110 words) in ${tone || "executive"} tone covering core specialization, leadership progression across Recent Roles, technical architecture & Candidate Skills, and key engineering impact (do not copy Original Summary verbatim; convert any first-person phrasing into active third-person verbs; complete prose sentences only, no pipe separators, no semicolon lists, no headings, no colons, no markdown, no bullets).${weave}${extra ? ` Follow Custom Instruction: ${extra}.` : ""}
 
 Resume Summary:`;
   }
@@ -390,7 +390,7 @@ export async function enhanceWithMink({
     sectionType === "exp"
       ? Math.max(70, Math.min(150, (inputBulletCount || 2) * 45))
       : sectionType === "summary"
-        ? 185
+        ? 240
         : 120;
 
   let fullText = "";
