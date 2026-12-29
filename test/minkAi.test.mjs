@@ -7,6 +7,9 @@ test("buildEnhancePrompt includes both JD and Candidate Profile context", () => 
     name: "Jordan Lee",
     headline: "Staff Engineer",
     skills: ["TypeScript", "Rust", "PostgreSQL"],
+    experience: [
+      { title: "Lead Engineer", company: "Nimbus", bullets: ["Built distributed Rust APIs."] },
+    ],
   };
   const jd = {
     title: "Principal Engineer",

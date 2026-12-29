@@ -204,7 +204,16 @@ export function buildEnhancePrompt({ sectionType, sectionData, profile, jd, expe
       .replace(/\s*\|\s*LinkedIn.*$/i, "")
       .replace(/\s+at\s+.*$/i, "")
       .trim();
-    const skills = (profile?.skills || []).slice(0, 8).join(", ");
+    const skills = (profile?.skills || []).slice(0, 10).join(", ");
+    const expDigest = (profile?.experience || [])
+      .slice(0, 3)
+      .map((e) => {
+        const role = `${e.title || ""}${e.company ? ` at ${e.company}` : ""}`.trim();
+        const leadBullet = (e.bullets || [])[0] ? `: ${String(e.bullets[0]).slice(0, 90)}` : "";
+        return role ? `${role}${leadBullet}` : "";
+      })
+      .filter(Boolean)
+      .join(" | ");
     const source = (sectionData.masterSummary || sectionData.summary || "").trim();
     const weave = Array.isArray(sectionData.weaveTerms) && sectionData.weaveTerms.length
       ? ` Naturally include these terms: ${sectionData.weaveTerms.join(", ")}.`
@@ -212,8 +221,8 @@ export function buildEnhancePrompt({ sectionType, sectionData, profile, jd, expe
     return `${ctx}
 Candidate Headline: ${cleanHeadline}
 Candidate Skills: ${skills || "None"}
-Original Summary: ${source}
-Task: Rewrite Original Summary as a cohesive 2-3 sentence resume summary (NOT a cover letter, no "Responsibilities:", no colons or section labels, no bold markdown, no bullets).${weave}
+${expDigest ? `Candidate Experience: ${expDigest}\n` : ""}Original Summary: ${source}
+Task: Rewrite Original Summary as a cohesive 2-3 sentence resume summary aligned with Candidate Experience and Candidate Skills (NOT a cover letter, no "Responsibilities:", no colons or section labels, no bold markdown, no bullets).${weave}
 
 Resume Summary:`;
   }
