@@ -323,6 +323,9 @@ export async function enhanceWithMink({
     sectionType === "skills" ||
     (Array.isArray(sectionData?.weaveTerms) && sectionData.weaveTerms.length > 0);
   const loraKind = needsWeave ? "weave" : "writer";
+  const systemPrompt = needsWeave
+    ? "You are Mink, a resume keyword-weaving and skill-alignment assistant. Write in third-person resume voice without first-person pronouns. Integrate requested target terms naturally into existing resume content without inventing employers, degrees, or fake metrics, without markdown bold, and without cover-letter phrasing. Output only the updated plain text."
+    : "You are Mink, a precise resume tailoring assistant. Always write in crisp third-person executive resume voice without first-person pronouns. Output only the requested resume section content in plain text. Never use cover-letter phrasing, never invent employers, skills, or metrics, never use markdown bold, and never mention the target company name.";
   await pullAndLoadMink(tierId, backendPref, onProgress, loraKind);
   const eng = await ensureMinkEngine(backendPref);
   const prompt = buildEnhancePrompt({ sectionType, sectionData, profile, jd, experienceFormat, customInstruction });
@@ -351,6 +354,7 @@ export async function enhanceWithMink({
       think: false,
       useWeb: false,
       useMemory: false,
+      systemPrompt,
       signal,
       onStage: (stageLabel) => {
         if (tokenCount === 0) {
