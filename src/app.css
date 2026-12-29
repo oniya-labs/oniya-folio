@@ -91,22 +91,23 @@ h1, h2, h3, h4, strong, b, .on-card-title {
 }
 
 .mink-field-active {
-  border: 2px solid transparent !important;
+  border: 1.5px solid transparent !important;
   line-height: 1.55;
+  box-shadow: 0 0 0 2px color-mix(in srgb, #7c3aed 10%, transparent);
   background-image:
     linear-gradient(var(--on-surface, #ffffff), var(--on-surface, #ffffff)),
     linear-gradient(
       90deg,
-      #2563eb,
-      #7c3aed,
-      #a855f7,
-      #3b82f6,
-      #2563eb
+      rgba(37, 99, 235, 0.75),
+      rgba(124, 58, 237, 0.9),
+      rgba(168, 85, 247, 0.9),
+      rgba(59, 130, 246, 0.75),
+      rgba(37, 99, 235, 0.75)
     );
   background-origin: border-box;
   background-clip: padding-box, border-box;
   background-size: 100% 100%, 200% 100%;
-  animation: minkFlowBorder 2s linear infinite;
+  animation: minkFlowBorder 2.2s linear infinite;
 }
 
 .mink-pill-float {
