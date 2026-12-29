@@ -227,7 +227,7 @@ export function buildEnhancePrompt({
 Candidate Headline: ${cleanHeadline}
 Candidate Skills: ${skills || "None"}
 ${expDigest ? `Recent Roles: ${expDigest}\n` : ""}Original Summary: ${source}${extraLine}
-Task: Rewrite Original Summary as a cohesive 2-3 sentence third-person executive resume summary (complete prose sentences only, no "|" pipe separators, no semicolon title lists, NOT a cover letter, no "Responsibilities:", no colons or section labels, no bold markdown, no bullets) incorporating Recent Roles and Candidate Skills.${weave}${extra ? ` Follow Custom Instruction: ${extra}.` : ""}
+Task: Rewrite Original Summary as 2-3 flowing third-person executive resume sentences (complete prose sentences only, no pipe separators, no semicolon lists, no headings, no colons, no markdown, no bullets) incorporating Recent Roles and Candidate Skills.${weave}${extra ? ` Follow Custom Instruction: ${extra}.` : ""}
 
 Resume Summary:`;
   }
@@ -290,6 +290,7 @@ export function cleanMinkOutput(rawText, sectionType, experienceFormat = "bullet
     .filter((l) => l && !/^(?:Candidate\s+)?(?:Headline|Skills|Target\s+Role)\s*:/i.test(l))
     .join(" ")
     .replace(/\b(?:Key\s+)?(?:Responsibilities|Summary|Overview|Profile|Experience|Qualifications|Technical\s+Expertise|Team\s+Management|Core\s+Competencies)\s*:\s*/gi, "")
+    .replace(/(?:^|(?<=[.!?]\s+))[A-Z][A-Za-z0-9 &/-]{1,35}:\s+/g, "")
     .replace(/\s+-\s+/g, " ")
     .replace(/\bSetted\b/g, "Set")
     .replace(/\s{2,}/g, " ")
