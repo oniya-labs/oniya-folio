@@ -207,32 +207,18 @@ export function buildEnhancePrompt({ sectionType, sectionData, profile, jd, expe
     const skills = (profile?.skills || []).slice(0, 10).join(", ");
     const expDigest = (profile?.experience || [])
       .slice(0, 3)
-      .map((e) => {
-        const role = `${e.title || ""}${e.company ? ` at ${e.company}` : ""}`.trim();
-        const leadBullet = (e.bullets || [])[0] ? `: ${String(e.bullets[0]).slice(0, 90)}` : "";
-        return role ? `${role}${leadBullet}` : "";
-      })
+      .map((e) => `${e.title || ""}${e.company ? ` at ${e.company}` : ""}`.trim())
       .filter(Boolean)
-      .join(" | ");
+      .join(", ");
     const source = (sectionData.masterSummary || sectionData.summary || "").trim();
     const weave = Array.isArray(sectionData.weaveTerms) && sectionData.weaveTerms.length
       ? ` Naturally include these terms: ${sectionData.weaveTerms.join(", ")}.`
       : "";
-    // On Profile polish (!jd), omit verbatim Original Summary when Experience is present so 1.5B synthesizes fresh prose instead of copying
-    if (!jd && expDigest) {
-      return `${ctx}
-Candidate Headline: ${cleanHeadline}
-Candidate Skills: ${skills || "None"}
-Candidate Experience: ${expDigest}
-Task: Write a fresh, cohesive 2-3 sentence resume summary synthesizing Candidate Experience and Candidate Skills (NOT a cover letter, no colons or section labels, no bold markdown, no bullets).${weave}
-
-Resume Summary:`;
-    }
     return `${ctx}
 Candidate Headline: ${cleanHeadline}
 Candidate Skills: ${skills || "None"}
 ${expDigest ? `Candidate Experience: ${expDigest}\n` : ""}Original Summary: ${source}
-Task: Rewrite Original Summary as a cohesive 2-3 sentence resume summary aligned with Candidate Experience and Candidate Skills (NOT a cover letter, no "Responsibilities:", no colons or section labels, no bold markdown, no bullets).${weave}
+Task: Rewrite Original Summary as a cohesive, grammatical 2-3 sentence resume summary aligned with Candidate Experience and Candidate Skills (NOT a cover letter, no "Responsibilities:", no colons or section labels, no bold markdown, no bullets).${weave}
 
 Resume Summary:`;
   }
@@ -349,7 +335,7 @@ export async function enhanceWithMink({
     prompt,
     {
       maxTokens,
-      temperature: jd ? 0.3 : 0.65,
+      temperature: jd ? 0.3 : 0.45,
       think: false,
       useWeb: false,
       useMemory: false,
