@@ -226,9 +226,8 @@ export function buildEnhancePrompt({
     return `${ctx}
 Candidate Headline: ${cleanHeadline}
 Candidate Skills: ${skills || "None"}
-${expDigest ? `Candidate Experience: ${expDigest}\n` : ""}Source Notes: ${source}${extraLine}
-Task: Rewrite Source Notes into a crisp 2-3 sentence third-person executive resume summary aligned with Candidate Experience and Candidate Skills. Open directly with the role title and years of experience, using active executive verbs ("Architect", "Direct", "Scale"). Avoid cover-letter openers and first-person pronouns, no colons or section labels, no bold markdown, no bullets.${weave}${extra ? ` Follow Custom Instruction: ${extra}.` : ""}
-Style Example (for tone only): "Backend architect with 8 years of experience scaling payment APIs and distributed systems in Go and Kafka. Directs platform reliability and database performance across high-throughput financial services."
+${expDigest ? `Candidate Experience: ${expDigest}\n` : ""}Original Summary: ${source}${extraLine}
+Task: Rewrite Original Summary as a cohesive 2-3 sentence third-person executive resume summary (complete sentences, NOT a cover letter, no "Responsibilities:", no colons or section labels, no bold markdown, no bullets) aligned with Candidate Experience and Candidate Skills.${weave}${extra ? ` Follow Custom Instruction: ${extra}.` : ""}
 
 Resume Summary:`;
   }
@@ -262,7 +261,8 @@ export function cleanMinkOutput(rawText, sectionType, experienceFormat = "bullet
     .replace(/```$/g, "")
     .replace(/\*\*([^*]+)\*\*/g, "$1")
     .replace(/__([^_]+)__/g, "$1")
-    .replace(/^(Rewritten\s+[^:]+:|Ordered\s+Skills:|Summary:)\s*/i, "")
+    .replace(/^(Rewritten\s+[^:]+:|Ordered\s+Skills:|Summary:|Resume\s+Summary:)\s*/i, "")
+    .replace(/^["']([\s\S]+)["']$/, "$1")
     .trim();
 
   if (sectionType === "exp" && experienceFormat === "bullets") {
