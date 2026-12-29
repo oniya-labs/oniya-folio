@@ -219,9 +219,9 @@ export function buildEnhancePrompt({
     const skills = (profile?.skills || []).slice(0, 10).join(", ");
     const expDigest = (profile?.experience || [])
       .slice(0, 3)
-      .map((e) => `${e.title || ""}${e.company ? ` at ${e.company}` : ""}`.trim())
+      .map((e) => (e.company && e.title ? `${e.company} (${e.title})` : e.title || e.company || "").trim())
       .filter(Boolean)
-      .join(", ");
+      .join("; ");
     const source = (sectionData.masterSummary || sectionData.summary || "").trim();
     const weave = Array.isArray(sectionData.weaveTerms) && sectionData.weaveTerms.length
       ? ` Naturally include these terms: ${sectionData.weaveTerms.join(", ")}.`
