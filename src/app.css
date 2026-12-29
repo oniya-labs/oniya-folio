@@ -77,6 +77,31 @@ h1, h2, h3, h4, strong, b, .on-card-title {
   }
 }
 
+@keyframes minkFlowBorder {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 200% 50%;
+  }
+}
+
+.mink-field-active {
+  border-color: transparent !important;
+  background-image:
+    linear-gradient(var(--on-surface, #ffffff), var(--on-surface, #ffffff)),
+    linear-gradient(
+      90deg,
+      color-mix(in srgb, var(--on-accent, #2563eb) 25%, var(--on-border)),
+      var(--on-accent, #2563eb),
+      color-mix(in srgb, var(--on-accent, #2563eb) 25%, var(--on-border))
+    );
+  background-origin: border-box;
+  background-clip: padding-box, border-box;
+  background-size: 100% 100%, 200% 100%;
+  animation: minkFlowBorder 1.8s linear infinite;
+}
+
 .mink-pill-float {
   position: fixed;
   right: 22px;

@@ -295,7 +295,13 @@
           </button>
         </div>
       </div>
-      <textarea id="p-sum" class="on-textarea" rows="3" bind:value={profile.summary} placeholder="Brief overview of your experience and strengths..."></textarea>
+      <textarea
+        id="p-sum"
+        class={["on-textarea", enhancingKey === "summary" && "mink-field-active"]}
+        rows="3"
+        bind:value={profile.summary}
+        placeholder="Brief overview of your experience and strengths..."
+      ></textarea>
       {#if enhanceErrorKey === "summary" && enhanceErrorMsg}
         <p style="margin:6px 0 0;font-size:12px;color:var(--on-danger,#dc2626)">{enhanceErrorMsg}</p>
       {/if}
@@ -400,7 +406,7 @@
               </div>
               <textarea
                 id={`exp-b-${idx}`}
-                class="on-textarea"
+                class={["on-textarea", enhancingKey === `exp-${job.id}` && "mink-field-active"]}
                 rows="3"
                 value={job.bullets.join("\n")}
                 oninput={(e) => (job.bullets = e.currentTarget.value.split("\n").map((s) => s.trim()).filter(Boolean))}
@@ -503,7 +509,13 @@
                   </button>
                 </div>
               </div>
-              <textarea id={`proj-d-${idx}`} class="on-textarea" rows="2" bind:value={proj.description} placeholder="Architecture, impact, stack, or link..."></textarea>
+              <textarea
+                id={`proj-d-${idx}`}
+                class={["on-textarea", enhancingKey === `proj-${proj.id}` && "mink-field-active"]}
+                rows="2"
+                bind:value={proj.description}
+                placeholder="Architecture, impact, stack, or link..."
+              ></textarea>
               {#if enhanceErrorKey === `proj-${proj.id}` && enhanceErrorMsg}
                 <p style="margin:6px 0 0;font-size:12px;color:var(--on-danger,#dc2626)">{enhanceErrorMsg}</p>
               {/if}
