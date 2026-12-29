@@ -13,7 +13,7 @@
   "dependencies": {
     "@nio-labs/web-sdk": "^0.5.23",
     "@oniya-labs/ui": "file:../core/packages/ui",
-    "@wllama/wllama": "^2.3.5",
+    "@wllama/wllama": "^4.1.0",
     "pdfjs-dist": "^4.10.38"
   },
   "devDependencies": {
