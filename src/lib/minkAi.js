@@ -239,9 +239,13 @@ export function buildEnhancePrompt({
     const skills = (profile?.skills || []).slice(0, 10).join(", ");
     const expDigest = (profile?.experience || [])
       .slice(0, 3)
-      .map((e) => (e.company && e.title ? `${e.company} (${e.title})` : e.title || e.company || "").trim())
+      .map((e) => {
+        const header = e.company && e.title ? `${e.company} (${e.title})` : e.title || e.company || "";
+        const topBullets = (e.bullets || []).slice(0, 2).join(" ");
+        return [header.trim(), topBullets.trim()].filter(Boolean).join(": ");
+      })
       .filter(Boolean)
-      .join("; ");
+      .join("\n- ");
     const source = (sectionData.masterSummary || sectionData.summary || "").trim();
     const weave = Array.isArray(sectionData.weaveTerms) && sectionData.weaveTerms.length
       ? ` Naturally include these terms: ${sectionData.weaveTerms.join(", ")}.`
@@ -249,8 +253,8 @@ export function buildEnhancePrompt({
     return `${ctx}
 Candidate Headline: ${cleanHeadline}
 Candidate Skills: ${skills || "None"}
-${expDigest ? `Recent Roles: ${expDigest}\n` : ""}Original Summary: ${source}${extraLine}
-Task: Rewrite and elevate Original Summary into 7-9 detailed, high-impact third-person executive resume sentences (140-200 words) in ${tone || "executive"} tone covering core specialization, career progression across every role in Recent Roles, technical architecture across Candidate Skills, leadership & trade-offs, and key engineering impact (do not copy Original Summary verbatim; convert any first-person phrasing into active third-person verbs; complete prose sentences only, no pipe separators, no semicolon lists, no headings, no colons, no markdown, no bullets).${weave}${extra ? ` Follow Custom Instruction: ${extra}.` : ""}
+${expDigest ? `Experience Highlights:\n- ${expDigest}\n` : ""}Original Summary: ${source}${extraLine}
+Task: Expand and elevate Original Summary into a comprehensive 6-8 sentence third-person executive resume summary (140-200 words) in ${tone || "executive"} tone covering core specialization, every role and achievement in Experience Highlights, technical depth across Candidate Skills, and engineering leadership impact (do not copy Original Summary verbatim; complete prose sentences only, no pipe separators, no semicolon lists, no headings, no colons, no markdown, no bullets).${weave}${extra ? ` Follow Custom Instruction: ${extra}.` : ""}
 
 Resume Summary:`;
   }
@@ -401,7 +405,7 @@ export async function enhanceWithMink({
     prompt,
     {
       maxTokens,
-      temperature: jd ? 0.15 : 0.15,
+      temperature: jd ? 0.25 : 0.35,
       think: false,
       useWeb: false,
       useMemory: false,
