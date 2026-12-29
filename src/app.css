@@ -81,6 +81,13 @@ h1, h2, h3, h4, strong, b, .on-card-title {
   line-height: 1.55;
 }
 
+.mink-autogrow {
+  min-height: 96px;
+  field-sizing: content;
+  overflow-y: hidden;
+  resize: vertical;
+}
+
 @keyframes minkFlowBorder {
   0% {
     background-position: 0 0;

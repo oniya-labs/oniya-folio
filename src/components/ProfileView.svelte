@@ -77,6 +77,23 @@
     }
   }
 
+  function autoGrow(node, _value) {
+    const resize = () => {
+      node.style.height = "auto";
+      node.style.height = `${Math.max(96, node.scrollHeight)}px`;
+    };
+    resize();
+    node.addEventListener("input", resize);
+    return {
+      update() {
+        resize();
+      },
+      destroy() {
+        node.removeEventListener("input", resize);
+      },
+    };
+  }
+
   function dropzone(node, opts) {
     return oniyaDropzone(node, opts);
   }
@@ -308,8 +325,9 @@
       </div>
       <textarea
         id="p-sum"
-        class={["on-textarea", enhancingKey === "summary" && "mink-field-active"]}
-        rows="8"
+        class={["on-textarea", "mink-autogrow", enhancingKey === "summary" && "mink-field-active"]}
+        rows="4"
+        use:autoGrow={profile.summary}
         bind:value={profile.summary}
         placeholder="Brief overview of your experience and strengths..."
       ></textarea>
