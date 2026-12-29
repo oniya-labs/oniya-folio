@@ -369,7 +369,7 @@ export async function enhanceWithMink({
     prompt,
     {
       maxTokens,
-      temperature: jd ? 0.25 : 0.4,
+      temperature: jd ? 0.15 : 0.15,
       think: false,
       useWeb: false,
       useMemory: false,
