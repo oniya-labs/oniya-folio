@@ -22,7 +22,17 @@ def ensure_deps():
         import accelerate  # noqa: F401
     except ImportError:
         subprocess.check_call(
-            [sys.executable, "-m", "pip", "install", "-q", "peft", "datasets", "accelerate", "transformers"]
+            [
+                sys.executable,
+                "-m",
+                "pip",
+                "install",
+                "-q",
+                "peft==0.13.2",
+                "datasets==3.1.0",
+                "accelerate==1.1.1",
+                "transformers==4.46.3",
+            ]
         )
 
 ensure_deps()
@@ -34,9 +44,12 @@ from transformers import AutoModelForCausalLM, AutoTokenizer, Trainer, TrainingA
 
 BASE_MODEL = "Qwen/Qwen2.5-1.5B-Instruct"
 ADAPTERS = [
-    ("resume-writer-lora", "resume-writer-lora.jsonl", 6, 384),
-    ("resume-weave-lora", "resume-weave-lora.jsonl", 8, 384),
-    ("resume-parser-lora", "resume-parser-lora.jsonl", 10, 512),
+    ("resume-summary-lora", "resume-summary-lora.jsonl", 5, 384),
+    ("resume-bullets-lora", "resume-bullets-lora.jsonl", 5, 384),
+    ("resume-prose-lora", "resume-prose-lora.jsonl", 6, 384),
+    ("resume-weave-lora", "resume-weave-lora.jsonl", 6, 384),
+    ("resume-skills-lora", "resume-skills-lora.jsonl", 6, 256),
+    ("resume-parser-lora", "resume-parser-lora.jsonl", 8, 512),
 ]
 
 def find_data_file(filename):

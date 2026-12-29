@@ -69,9 +69,12 @@ export async function getMinkStatus(tierId = "mink-1.5b", backendPref = "gpu") {
 }
 
 const LORA_CONFIGS = {
-  writer: { key: "resume-writer-lora-v2.tar.gz", url: "/lora/resume-writer-lora.tar.gz" },
-  weave: { key: "resume-weave-lora-v2.tar.gz", url: "/lora/resume-weave-lora.tar.gz" },
-  parser: { key: "resume-parser-lora-v2.tar.gz", url: "/lora/resume-parser-lora.tar.gz" },
+  summary: { key: "resume-summary-lora-v3.tar.gz", url: "/lora/resume-summary-lora.tar.gz" },
+  bullets: { key: "resume-bullets-lora-v3.tar.gz", url: "/lora/resume-bullets-lora.tar.gz" },
+  prose: { key: "resume-prose-lora-v3.tar.gz", url: "/lora/resume-prose-lora.tar.gz" },
+  weave: { key: "resume-weave-lora-v3.tar.gz", url: "/lora/resume-weave-lora.tar.gz" },
+  skills: { key: "resume-skills-lora-v3.tar.gz", url: "/lora/resume-skills-lora.tar.gz" },
+  parser: { key: "resume-parser-lora-v3.tar.gz", url: "/lora/resume-parser-lora.tar.gz" },
 };
 
 let activeLoraKind = _hmr.activeLoraKind;
@@ -122,7 +125,7 @@ async function ensureLoraCached(eng, kind) {
   return undefined;
 }
 
-export async function pullAndLoadMink(tierId = "mink-1.5b", backendPref = "gpu", onProgress, loraKind = "writer") {
+export async function pullAndLoadMink(tierId = "mink-1.5b", backendPref = "gpu", onProgress, loraKind = "summary") {
   const eng = await ensureMinkEngine(backendPref);
   const list = await eng.catalog();
   const entry = list.find((m) => m.id === tierId || m.tierId === tierId);
@@ -319,13 +322,29 @@ export async function enhanceWithMink({
   onProgress,
   onToken,
 }) {
-  const needsWeave =
-    sectionType === "skills" ||
-    (Array.isArray(sectionData?.weaveTerms) && sectionData.weaveTerms.length > 0);
-  const loraKind = needsWeave ? "weave" : "writer";
-  const systemPrompt = needsWeave
-    ? "You are Mink, a resume keyword-weaving and skill-alignment assistant. Write in third-person resume voice without first-person pronouns. Integrate requested target terms naturally into existing resume content without inventing employers, degrees, or fake metrics, without markdown bold, and without cover-letter phrasing. Output only the updated plain text."
-    : "You are Mink, a precise resume tailoring assistant. Always write in crisp third-person executive resume voice without first-person pronouns. Output only the requested resume section content in plain text. Never use cover-letter phrasing, never invent employers, skills, or metrics, never use markdown bold, and never mention the target company name.";
+  const hasWeaveTerms = Array.isArray(sectionData?.weaveTerms) && sectionData.weaveTerms.length > 0;
+  const loraKind = hasWeaveTerms
+    ? "weave"
+    : sectionType === "skills"
+      ? "skills"
+      : sectionType === "exp" && experienceFormat === "sentences"
+        ? "prose"
+        : sectionType === "exp" || sectionType === "proj"
+          ? "bullets"
+          : "summary";
+  const LORA_SYSTEM_PROMPTS = {
+    summary:
+      "You are Mink, a precise resume tailoring assistant. Always write in crisp third-person executive resume voice without first-person pronouns. Output only 2-3 flowing prose sentences in plain text. Never use cover-letter phrasing, never use pipe separators or colon labels, never invent employers, skills, or metrics, and never use markdown bold.",
+    bullets:
+      "You are Mink, a precise resume bullet and project editor. Output only crisp action-verb bullets (starting with '- ') or 1-2 sentence project descriptions in plain text. Never invent employers, degrees, or metrics, never use markdown bold, and never include preamble.",
+    prose:
+      "You are Mink, a precise resume prose writer. Convert experience bullets into 2-3 cohesive third-person resume sentences in plain text. Never use bullets, colons, first-person pronouns, or markdown bold, and never invent facts.",
+    weave:
+      "You are Mink, a resume keyword-weaving assistant. Write in third-person resume voice without first-person pronouns. Integrate requested target terms naturally into existing resume content without inventing employers, degrees, or fake metrics, without markdown bold, and without cover-letter phrasing. Output only the updated plain text.",
+    skills:
+      "You are Mink, a resume skills prioritizer. Output only a comma-separated list of skills with target-relevant skills first. Never invent new skills and never add explanations.",
+  };
+  const systemPrompt = LORA_SYSTEM_PROMPTS[loraKind] || LORA_SYSTEM_PROMPTS.summary;
   await pullAndLoadMink(tierId, backendPref, onProgress, loraKind);
   const eng = await ensureMinkEngine(backendPref);
   const prompt = buildEnhancePrompt({ sectionType, sectionData, profile, jd, experienceFormat, customInstruction });
