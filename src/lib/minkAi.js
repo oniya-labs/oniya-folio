@@ -187,7 +187,7 @@ export async function clearMinkCache() {
 function buildContextHeader(profile, jd) {
   const rawTitle = jd?.title || profile?.headline || "Target Role";
   const jdTitle = String(rawTitle)
-    .replace(/\s*\|\s*LinkedIn.*$/i, "")
+    .split("|")[0]
     .replace(/\s+at\s+.*$/i, "")
     .trim();
   const skillsList = jd?.allSkills?.length ? jd.allSkills : (profile?.skills || []);
@@ -210,7 +210,7 @@ export function buildEnhancePrompt({
 
   if (sectionType === "summary") {
     const cleanHeadline = String(profile?.headline || "")
-      .replace(/\s*\|\s*LinkedIn.*$/i, "")
+      .split("|")[0]
       .replace(/\s+at\s+.*$/i, "")
       .trim();
     const skills = (profile?.skills || []).slice(0, 10).join(", ");
@@ -226,8 +226,8 @@ export function buildEnhancePrompt({
     return `${ctx}
 Candidate Headline: ${cleanHeadline}
 Candidate Skills: ${skills || "None"}
-${expDigest ? `Candidate Experience: ${expDigest}\n` : ""}Original Summary: ${source}${extraLine}
-Task: Rewrite Original Summary as a cohesive 2-3 sentence third-person executive resume summary (complete sentences, NOT a cover letter, no "Responsibilities:", no colons or section labels, no bold markdown, no bullets) aligned with Candidate Experience and Candidate Skills.${weave}${extra ? ` Follow Custom Instruction: ${extra}.` : ""}
+${expDigest ? `Recent Roles: ${expDigest}\n` : ""}Original Summary: ${source}${extraLine}
+Task: Rewrite Original Summary as a cohesive 2-3 sentence third-person executive resume summary (complete prose sentences only, no "|" pipe separators, no semicolon title lists, NOT a cover letter, no "Responsibilities:", no colons or section labels, no bold markdown, no bullets) incorporating Recent Roles and Candidate Skills.${weave}${extra ? ` Follow Custom Instruction: ${extra}.` : ""}
 
 Resume Summary:`;
   }
