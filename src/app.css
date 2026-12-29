@@ -77,6 +77,10 @@ h1, h2, h3, h4, strong, b, .on-card-title {
   }
 }
 
+.on-textarea {
+  line-height: 1.55;
+}
+
 @keyframes minkFlowBorder {
   0% {
     background-position: 0% 50%;
@@ -87,19 +91,22 @@ h1, h2, h3, h4, strong, b, .on-card-title {
 }
 
 .mink-field-active {
-  border-color: transparent !important;
+  border: 2px solid transparent !important;
+  line-height: 1.55;
   background-image:
     linear-gradient(var(--on-surface, #ffffff), var(--on-surface, #ffffff)),
     linear-gradient(
       90deg,
-      color-mix(in srgb, var(--on-accent, #2563eb) 25%, var(--on-border)),
-      var(--on-accent, #2563eb),
-      color-mix(in srgb, var(--on-accent, #2563eb) 25%, var(--on-border))
+      #2563eb,
+      #7c3aed,
+      #a855f7,
+      #3b82f6,
+      #2563eb
     );
   background-origin: border-box;
   background-clip: padding-box, border-box;
   background-size: 100% 100%, 200% 100%;
-  animation: minkFlowBorder 1.8s linear infinite;
+  animation: minkFlowBorder 2s linear infinite;
 }
 
 .mink-pill-float {
