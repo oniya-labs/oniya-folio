@@ -142,7 +142,23 @@ export async function pullAndLoadMink(tierId = "mink-1.5b", backendPref = "gpu",
 
   if (loadedTier !== tierId || (desiredLoraKey && activeLoraKind !== loraKind)) {
     onProgress?.({ stage: "loading", pct: 100, label: `Loading ${tierId} (${loraKind} LoRA)...` });
-    const loaded = await eng.load(tierId, desiredLoraKey);
+    let loaded;
+    try {
+      loaded = await eng.load(tierId, desiredLoraKey);
+    } catch (loadErr) {
+      const msg = String(loadErr?.message || loadErr || "");
+      if (/not downloaded|non-empty Blob/i.test(msg)) {
+        onProgress?.({ stage: "downloading", pct: 0, label: `Downloading ${tierId}...` });
+        await eng.pull(tierId, (p) => {
+          const pct = p.totalBytes ? Math.round((p.downloadedBytes / p.totalBytes) * 100) : 0;
+          onProgress?.({ stage: "downloading", pct, label: `Downloading ${p.artifactId || tierId} (${pct}%)` });
+        });
+        onProgress?.({ stage: "loading", pct: 100, label: `Loading ${tierId} (${loraKind} LoRA)...` });
+        loaded = await eng.load(tierId, desiredLoraKey);
+      } else {
+        throw loadErr;
+      }
+    }
     loadedTier = tierId;
     _hmr.engine = eng;
     _hmr.enginePref = backendPref;
