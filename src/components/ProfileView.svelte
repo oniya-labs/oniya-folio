@@ -49,6 +49,7 @@
         jd: null,
         experienceFormat: "bullets",
         customInstruction,
+        tone: aiSettings?.tone || "executive",
         tierId: aiSettings?.tierId || "mink-1.5b",
         backendPref: aiSettings?.backend || "gpu",
         signal: enhanceCtrl.signal,

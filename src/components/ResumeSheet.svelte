@@ -122,6 +122,7 @@
         jd,
         experienceFormat,
         customInstruction,
+        tone: aiSettings?.tone || "executive",
         tierId: aiSettings.tierId || "mink-1.5b",
         backendPref: aiSettings.backend || "gpu",
         signal: aiAbort.signal,

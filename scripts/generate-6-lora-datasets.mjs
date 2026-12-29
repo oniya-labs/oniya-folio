@@ -1141,3 +1141,142 @@ const c4 = writeUniqueJsonl("resume-weave-lora.jsonl", WEAVE_SYSTEM, weaveExampl
 const c5 = writeUniqueJsonl("resume-skills-lora.jsonl", SKILLS_SYSTEM, skillsExamples);
 const c6 = writeUniqueJsonl("resume-parser-lora.jsonl", PARSER_SYSTEM, PARSER_EXAMPLES);
 console.log(`Total unique examples across 6 LoRAs: ${c1 + c2 + c3 + c4 + c5 + c6}`);
+
+// ============================================================================
+// 7. RESUME TONE LORA (Executive / Technical / Impact / Concise voice shifts)
+// ============================================================================
+const TONE_SYSTEM =
+  "You are Mink, a resume tone specialist. Rewrite the provided resume content in the requested tone (executive, technical, impact, or concise) using crisp third-person voice. Preserve all facts, employers, and technologies without inventing anything, and output only plain text.";
+
+const TONE_BASE = [
+  {
+    role: "Staff Software Engineer",
+    raw: "Software engineer with 13 years of experience across QA, mobile, and digital banking. Led banking platforms at two banks and built AI coding agent tools in Rust, Go, and TypeScript.",
+    executive:
+      "Staff-level software engineer with 13 years of experience directing enterprise architecture and multi-squad delivery across digital banking and developer tooling. Progressed from QA and mobile development to executive banking leadership, setting long-term technical strategy across web, mobile, and backend platforms. Pairs organizational leadership with hands-on systems engineering in Rust, Go, and TypeScript.",
+    technical:
+      "Staff-level software engineer with 13 years of experience architecting high-reliability systems in TypeScript, Rust, Go, Swift, and Node.js. Evolved from QA and native mobile engineering to owning distributed digital banking platforms, API integrations, and backend infrastructure. Builds open-source AI coding agent tooling and developer automation focused on maintainability and execution speed.",
+    impact:
+      "Staff-level software engineer with 13 years of experience delivering mission-critical digital banking platforms and high-leverage developer tools. Accelerated engineering velocity across two banks by aligning mobile, web, and backend delivery under unified architectural standards. Ships open-source AI coding agent tooling in Rust, Go, and TypeScript that directly boosts team productivity.",
+    concise:
+      "Staff-level software engineer with 13 years of experience leading digital banking architecture and developer tooling in Rust, Go, TypeScript, and Swift. Progressed from QA and mobile to directing multi-platform banking delivery and open-source AI coding agents.",
+  },
+  {
+    role: "Senior Backend Engineer",
+    raw: "Backend engineer with 8 years scaling payment APIs and Kafka pipelines in Go and PostgreSQL.",
+    executive:
+      "Senior backend engineer with 8 years of experience governing mission-critical payment infrastructure and high-volume event pipelines. Aligns service reliability, PostgreSQL architecture, and distributed Go microservices with core business SLAs.",
+    technical:
+      "Backend systems engineer with 8 years of experience building fault-tolerant Go microservices, Kafka event streams, and tuned PostgreSQL/Redis storage layers. Specializes in idempotent payment processing, query optimization, and low-latency API design.",
+    impact:
+      "Backend engineer with 8 years of experience scaling high-throughput payment APIs and event-driven pipelines that protect transactional reliability. Eliminates latency bottlenecks across Go, Kafka, and PostgreSQL workloads.",
+    concise:
+      "Backend engineer with 8 years of experience scaling fault-tolerant Go payment APIs, Kafka pipelines, and PostgreSQL systems.",
+  },
+  {
+    role: "Senior Product Manager",
+    raw: "Product manager with 6 years owning B2B SaaS roadmaps, customer discovery, and SQL A/B testing.",
+    executive:
+      "Product leader with 6 years of experience setting B2B SaaS roadmap strategy, OKR governance, and cross-functional execution. Partners with engineering and leadership to translate customer discovery into durable market growth.",
+    technical:
+      "Technical product manager with 6 years of experience owning B2B SaaS workflows, SQL funnel instrumentation, and controlled A/B experimentation. Bridges customer requirements and engineering architecture to ship reliable platform capabilities.",
+    impact:
+      "Product manager with 6 years of experience driving B2B SaaS adoption through disciplined customer discovery and SQL-backed experimentation. Delivers measurable activation and retention gains across enterprise onboarding flows.",
+    concise:
+      "B2B SaaS product manager with 6 years of experience owning enterprise roadmaps, customer discovery, and SQL A/B experimentation.",
+  },
+  {
+    role: "Financial Controller",
+    raw: "Finance leader overseeing GAAP close, annual budgeting, ERP controls, and external audits.",
+    executive:
+      "Senior finance leader experienced in governing multi-entity GAAP reporting, executive budgeting, and audit readiness. Establishes disciplined ERP controls and forecasting rigor across complex operating groups.",
+    technical:
+      "Accounting and finance specialist experienced in multi-entity GAAP consolidation, ERP control architecture, and structured financial modeling. Streamlines month-end close workflows and reconciled audit schedules.",
+    impact:
+      "Financial controller experienced in tightening month-end close cycles, strengthening audit compliance, and improving forecast accuracy across multi-entity retail operations.",
+    concise:
+      "Financial controller experienced in multi-entity GAAP close, budgeting, ERP controls, and external audit management.",
+  },
+];
+
+const toneExamples = [];
+for (const c of TONE_BASE) {
+  for (const tone of ["executive", "technical", "impact", "concise"]) {
+    toneExamples.push({
+      user: `Target Role: ${c.role}
+Requested Tone: ${tone}
+Content: ${c.raw}
+Task: Rewrite Content in ${tone} third-person resume tone (3-4 cohesive sentences when appropriate, no first-person pronouns, no colon labels).`,
+      assistant: c[tone],
+    });
+  }
+}
+
+// ============================================================================
+// 8. RESUME VERIFY LORA (Grammar, 3rd-person audit & fact-preserving polish)
+// ============================================================================
+const VERIFY_SYSTEM =
+  "You are Mink, a strict resume grammar and quality auditor. Fix grammar errors, eliminate first-person pronouns and cover-letter openers, remove colon section labels, and preserve every real employer, role, and skill without inventing facts. Output only the corrected plain text.";
+
+const VERIFY_CASES = [
+  {
+    draft:
+      "As a Staff-Level Software Engineer with 13 years of experience, I have honed my skills in TypeScript, Rust, and Go. I setted technical direction and I've led digital banking engineering at two banks.",
+    fixed:
+      "Staff-level software engineer with 13 years of experience in TypeScript, Rust, and Go. Sets technical direction and has led digital banking engineering across two banks.",
+  },
+  {
+    draft:
+      "Software Engineer with 13 Years of Experience QA and Mobile Developer: Gained extensive experience in QA testing and mobile development. Digital Banking Engineering: Led digital banking engineering at two banks. Developer Tools: Built open-source tools in Rust and Go.",
+    fixed:
+      "Software engineer with 13 years of experience spanning QA testing, mobile development, and digital banking engineering across two banks. Designs and delivers open-source developer tools in Rust and Go.",
+  },
+  {
+    draft:
+      "My role included leading the CMDB portal at Wing Bank and I also worked on Swift mobile banking at Cambodia Asia Bank. I am passionate about clean code.",
+    fixed:
+      "Directed engineering of the CMDB portal at Wing Bank and delivered Swift mobile banking solutions at Cambodia Asia Bank, maintaining high standards for clean, maintainable architecture.",
+  },
+  {
+    draft:
+      "- I led the Digital Banking department and speerheaded the Swift mobile app.\n- Collaborated with teams to deliver robust systems.",
+    fixed:
+      "- Directed the Digital Banking department and spearheaded delivery of the Swift mobile application.\n- Partnered with cross-functional teams to ship resilient production systems.",
+  },
+  {
+    draft:
+      "I have 7 years building fast web apps in Svelte and TypeScript. My journey has been marked by growth and expertise in frontend architecture.",
+    fixed:
+      "Frontend engineer with 7 years of experience building fast web applications and scalable UI architecture in Svelte and TypeScript.",
+  },
+  {
+    draft:
+      "Backend Engineer: Developed Go microservices for payment settlement. Database Tuning: Tuned PostgreSQL queries and added Redis caching.",
+    fixed:
+      "Backend engineer experienced in developing Go payment settlement microservices, tuning PostgreSQL queries, and implementing Redis caching layers.",
+  },
+  {
+    draft:
+      "As an experienced Product Manager, I owned B2B roadmaps and I ran SQL A/B tests to improve onboarding.",
+    fixed:
+      "Product manager experienced in owning B2B roadmaps and executing SQL-backed A/B experiments to improve user onboarding.",
+  },
+  {
+    draft:
+      "Financial Controller: Managed monthly close and budgets. Audit: Prepared audit schedules for external reviews.",
+    fixed:
+      "Financial controller experienced in directing monthly close cycles, managing operating budgets, and preparing reconciled schedules for external audits.",
+  },
+];
+
+const verifyExamples = [];
+for (const v of VERIFY_CASES) {
+  verifyExamples.push({
+    user: `Audit and polish this resume text for grammar, third-person voice, and clean formatting without inventing facts:\n${v.draft}`,
+    assistant: v.fixed,
+  });
+}
+
+const c7 = writeUniqueJsonl("resume-tone-lora.jsonl", TONE_SYSTEM, toneExamples);
+const c8 = writeUniqueJsonl("resume-verify-lora.jsonl", VERIFY_SYSTEM, verifyExamples);
+console.log(`Added 2 new LoRAs: tone=${c7}, verify=${c8}`);

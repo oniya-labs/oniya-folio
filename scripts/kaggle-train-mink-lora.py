@@ -50,6 +50,8 @@ ADAPTERS = [
     ("resume-weave-lora", "resume-weave-lora.jsonl", 6, 384, 8, 16),
     ("resume-skills-lora", "resume-skills-lora.jsonl", 6, 256, 8, 16),
     ("resume-parser-lora", "resume-parser-lora.jsonl", 8, 512, 8, 16),
+    ("resume-tone-lora", "resume-tone-lora.jsonl", 6, 384, 8, 16),
+    ("resume-verify-lora", "resume-verify-lora.jsonl", 6, 384, 8, 16),
 ]
 
 def find_data_file(filename):

@@ -75,6 +75,8 @@ const LORA_CONFIGS = {
   weave: { key: "resume-weave-lora-v3.tar.gz", url: "/lora/resume-weave-lora.tar.gz" },
   skills: { key: "resume-skills-lora-v3.tar.gz", url: "/lora/resume-skills-lora.tar.gz" },
   parser: { key: "resume-parser-lora-v3.tar.gz", url: "/lora/resume-parser-lora.tar.gz" },
+  tone: { key: "resume-tone-lora-v1.tar.gz", url: "/lora/resume-tone-lora.tar.gz" },
+  verify: { key: "resume-verify-lora-v1.tar.gz", url: "/lora/resume-verify-lora.tar.gz" },
 };
 
 let activeLoraKind = _hmr.activeLoraKind;
@@ -221,11 +223,13 @@ export function buildEnhancePrompt({
   jd,
   experienceFormat = "bullets",
   customInstruction = "",
+  tone = "executive",
 }) {
   const ctx = buildContextHeader(profile, jd);
   const roleOnlyCtx = ctx.split(" | Target Skills:")[0];
   const extra = String(customInstruction || "").trim();
-  const extraLine = extra ? `\nCustom Instruction: ${extra}` : "";
+  const toneTag = tone && tone !== "executive" ? `\nRequested Tone: ${tone}` : "";
+  const extraLine = `${toneTag}${extra ? `\nCustom Instruction: ${extra}` : ""}`;
 
   if (sectionType === "summary") {
     const cleanHeadline = String(profile?.headline || "")
@@ -246,7 +250,7 @@ export function buildEnhancePrompt({
 Candidate Headline: ${cleanHeadline}
 Candidate Skills: ${skills || "None"}
 ${expDigest ? `Recent Roles: ${expDigest}\n` : ""}Original Summary: ${source}${extraLine}
-Task: Rewrite and elevate Original Summary into 2-3 fresh, high-impact third-person executive resume sentences (do not copy Original Summary verbatim; convert any first-person phrasing into active third-person verbs; complete prose sentences only, no pipe separators, no semicolon lists, no headings, no colons, no markdown, no bullets) incorporating Recent Roles and Candidate Skills.${weave}${extra ? ` Follow Custom Instruction: ${extra}.` : ""}
+Task: Rewrite and elevate Original Summary into 3-4 rich, high-impact third-person executive resume sentences in ${tone || "executive"} tone (do not copy Original Summary verbatim; convert any first-person phrasing into active third-person verbs; complete prose sentences only, no pipe separators, no semicolon lists, no headings, no colons, no markdown, no bullets) incorporating Recent Roles and Candidate Skills.${weave}${extra ? ` Follow Custom Instruction: ${extra}.` : ""}
 
 Resume Summary:`;
   }
@@ -332,6 +336,7 @@ export async function enhanceWithMink({
   jd,
   experienceFormat = "bullets",
   customInstruction = "",
+  tone = "executive",
   tierId = "mink-1.5b",
   backendPref = "gpu",
   signal,
@@ -339,18 +344,24 @@ export async function enhanceWithMink({
   onToken,
 }) {
   const hasWeaveTerms = Array.isArray(sectionData?.weaveTerms) && sectionData.weaveTerms.length > 0;
+  const useToneAdapter =
+    !hasWeaveTerms &&
+    Boolean(tone && tone !== "executive") &&
+    (sectionType === "summary" || (sectionType === "exp" && experienceFormat === "sentences"));
   const loraKind = hasWeaveTerms
     ? "weave"
-    : sectionType === "skills"
-      ? "skills"
-      : sectionType === "exp" && experienceFormat === "sentences"
-        ? "prose"
-        : sectionType === "exp" || sectionType === "proj"
-          ? "bullets"
-          : "summary";
+    : useToneAdapter
+      ? "tone"
+      : sectionType === "skills"
+        ? "skills"
+        : sectionType === "exp" && experienceFormat === "sentences"
+          ? "prose"
+          : sectionType === "exp" || sectionType === "proj"
+            ? "bullets"
+            : "summary";
   const LORA_SYSTEM_PROMPTS = {
     summary:
-      "You are Mink, a precise resume tailoring assistant. Always write in crisp third-person executive resume voice without first-person pronouns. Output only 2-3 flowing prose sentences in plain text. Never use cover-letter phrasing, never use pipe separators or colon labels, never invent employers, skills, or metrics, and never use markdown bold.",
+      "You are Mink, a precise resume tailoring assistant. Always write in crisp third-person executive resume voice without first-person pronouns. Output only 3-4 flowing prose sentences in plain text. Never use cover-letter phrasing, never use pipe separators or colon labels, never invent employers, skills, or metrics, and never use markdown bold.",
     bullets:
       "You are Mink, a precise resume bullet and project editor. Output only crisp action-verb bullets (starting with '- ') or 1-2 sentence project descriptions in plain text. Never invent employers, degrees, or metrics, never use markdown bold, and never include preamble.",
     prose:
@@ -359,11 +370,15 @@ export async function enhanceWithMink({
       "You are Mink, a resume keyword-weaving assistant. Write in third-person resume voice without first-person pronouns. Integrate requested target terms naturally into existing resume content without inventing employers, degrees, or fake metrics, without markdown bold, and without cover-letter phrasing. Output only the updated plain text.",
     skills:
       "You are Mink, a resume skills prioritizer. Output only a comma-separated list of skills with target-relevant skills first. Never invent new skills and never add explanations.",
+    tone:
+      "You are Mink, a resume tone specialist. Rewrite the provided resume content in the requested tone (executive, technical, impact, or concise) using crisp third-person voice. Preserve all facts, employers, and technologies without inventing anything, and output only plain text.",
+    verify:
+      "You are Mink, a strict resume grammar and quality auditor. Fix grammar errors, eliminate first-person pronouns and cover-letter openers, remove colon section labels, and preserve every real employer, role, and skill without inventing facts. Output only the corrected plain text.",
   };
   const systemPrompt = LORA_SYSTEM_PROMPTS[loraKind] || LORA_SYSTEM_PROMPTS.summary;
   await pullAndLoadMink(tierId, backendPref, onProgress, loraKind);
   const eng = await ensureMinkEngine(backendPref);
-  const prompt = buildEnhancePrompt({ sectionType, sectionData, profile, jd, experienceFormat, customInstruction });
+  const prompt = buildEnhancePrompt({ sectionType, sectionData, profile, jd, experienceFormat, customInstruction, tone });
 
   const modeTag = activeLoraKind
     ? ` · ${activeLoraKind} LoRA`
@@ -373,10 +388,10 @@ export async function enhanceWithMink({
   const inputBulletCount = Array.isArray(sectionData?.bullets) ? sectionData.bullets.length : 0;
   const maxTokens =
     sectionType === "exp"
-      ? Math.max(70, Math.min(140, (inputBulletCount || 2) * 45))
+      ? Math.max(70, Math.min(150, (inputBulletCount || 2) * 45))
       : sectionType === "summary"
-        ? 130
-        : 110;
+        ? 185
+        : 120;
 
   let fullText = "";
   let tokenCount = 0;

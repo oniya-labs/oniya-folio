@@ -10,7 +10,7 @@
   let {
     theme = $bindable("light"),
     preset = $bindable("none"),
-    aiSettings = $bindable({ tierId: "mink-1.5b", backend: "gpu" }),
+    aiSettings = $bindable({ tierId: "mink-1.5b", backend: "gpu", tone: "executive" }),
     presets = [],
     profile,
     onClearProfile,
@@ -229,6 +229,23 @@
         >
           <option value="gpu">Auto (WebGPU with WASM fallback)</option>
           <option value="cpu">CPU (WASM SIMD)</option>
+        </select>
+      </div>
+
+      <div class="on-field" style="grid-column:1 / -1">
+        <label class="on-label" for="mink-tone">Resume Tone</label>
+        <select
+          id="mink-tone"
+          class="on-select"
+          value={aiSettings.tone || "executive"}
+          onchange={(e) => {
+            aiSettings = { ...aiSettings, tone: e.currentTarget.value };
+          }}
+        >
+          <option value="executive">Executive (Strategic leadership &amp; third-person polish)</option>
+          <option value="technical">Technical (Architecture, systems &amp; engineering depth)</option>
+          <option value="impact">Impact-Driven (Outcomes, delivery &amp; measurable value)</option>
+          <option value="concise">Concise (Crisp, tight &amp; high-signal)</option>
         </select>
       </div>
     </div>
