@@ -218,6 +218,16 @@ export function buildEnhancePrompt({ sectionType, sectionData, profile, jd, expe
     const weave = Array.isArray(sectionData.weaveTerms) && sectionData.weaveTerms.length
       ? ` Naturally include these terms: ${sectionData.weaveTerms.join(", ")}.`
       : "";
+    // On Profile polish (!jd), omit verbatim Original Summary when Experience is present so 1.5B synthesizes fresh prose instead of copying
+    if (!jd && expDigest) {
+      return `${ctx}
+Candidate Headline: ${cleanHeadline}
+Candidate Skills: ${skills || "None"}
+Candidate Experience: ${expDigest}
+Task: Write a fresh, cohesive 2-3 sentence resume summary synthesizing Candidate Experience and Candidate Skills (NOT a cover letter, no colons or section labels, no bold markdown, no bullets).${weave}
+
+Resume Summary:`;
+    }
     return `${ctx}
 Candidate Headline: ${cleanHeadline}
 Candidate Skills: ${skills || "None"}
