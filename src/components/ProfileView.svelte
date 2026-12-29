@@ -309,7 +309,7 @@
       <textarea
         id="p-sum"
         class={["on-textarea", enhancingKey === "summary" && "mink-field-active"]}
-        rows="5"
+        rows="8"
         bind:value={profile.summary}
         placeholder="Brief overview of your experience and strengths..."
       ></textarea>

@@ -250,7 +250,7 @@ export function buildEnhancePrompt({
 Candidate Headline: ${cleanHeadline}
 Candidate Skills: ${skills || "None"}
 ${expDigest ? `Recent Roles: ${expDigest}\n` : ""}Original Summary: ${source}${extraLine}
-Task: Rewrite and elevate Original Summary into 4 detailed, high-impact third-person executive resume sentences (75-110 words) in ${tone || "executive"} tone covering core specialization, leadership progression across Recent Roles, technical architecture & Candidate Skills, and key engineering impact (do not copy Original Summary verbatim; convert any first-person phrasing into active third-person verbs; complete prose sentences only, no pipe separators, no semicolon lists, no headings, no colons, no markdown, no bullets).${weave}${extra ? ` Follow Custom Instruction: ${extra}.` : ""}
+Task: Rewrite and elevate Original Summary into 7-9 detailed, high-impact third-person executive resume sentences (140-200 words) in ${tone || "executive"} tone covering core specialization, career progression across every role in Recent Roles, technical architecture across Candidate Skills, leadership & trade-offs, and key engineering impact (do not copy Original Summary verbatim; convert any first-person phrasing into active third-person verbs; complete prose sentences only, no pipe separators, no semicolon lists, no headings, no colons, no markdown, no bullets).${weave}${extra ? ` Follow Custom Instruction: ${extra}.` : ""}
 
 Resume Summary:`;
   }
@@ -361,7 +361,7 @@ export async function enhanceWithMink({
             : "summary";
   const LORA_SYSTEM_PROMPTS = {
     summary:
-      "You are Mink, a precise resume tailoring assistant. Always write in crisp third-person executive resume voice without first-person pronouns. Output only 3-4 flowing prose sentences in plain text. Never use cover-letter phrasing, never use pipe separators or colon labels, never invent employers, skills, or metrics, and never use markdown bold.",
+      "You are Mink, a precise resume tailoring assistant. Always write in crisp third-person executive resume voice without first-person pronouns. Output 7-9 flowing prose sentences in plain text. Never use cover-letter phrasing, never use pipe separators or colon labels, never invent employers, skills, or metrics, and never use markdown bold.",
     bullets:
       "You are Mink, a precise resume bullet and project editor. Output only crisp action-verb bullets (starting with '- ') or 1-2 sentence project descriptions in plain text. Never invent employers, degrees, or metrics, never use markdown bold, and never include preamble.",
     prose:
@@ -390,7 +390,7 @@ export async function enhanceWithMink({
     sectionType === "exp"
       ? Math.max(70, Math.min(150, (inputBulletCount || 2) * 45))
       : sectionType === "summary"
-        ? 240
+        ? 340
         : 120;
 
   let fullText = "";
