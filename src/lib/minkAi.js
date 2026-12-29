@@ -69,9 +69,9 @@ export async function getMinkStatus(tierId = "mink-1.5b", backendPref = "gpu") {
 }
 
 const LORA_CONFIGS = {
-  writer: { key: "resume-writer-lora-v1.tar.gz", url: "/lora/resume-writer-lora.tar.gz" },
-  weave: { key: "resume-weave-lora-v1.tar.gz", url: "/lora/resume-weave-lora.tar.gz" },
-  parser: { key: "resume-parser-lora-v1.tar.gz", url: "/lora/resume-parser-lora.tar.gz" },
+  writer: { key: "resume-writer-lora-v2.tar.gz", url: "/lora/resume-writer-lora.tar.gz" },
+  weave: { key: "resume-weave-lora-v2.tar.gz", url: "/lora/resume-weave-lora.tar.gz" },
+  parser: { key: "resume-parser-lora-v2.tar.gz", url: "/lora/resume-parser-lora.tar.gz" },
 };
 
 let activeLoraKind = _hmr.activeLoraKind;
