@@ -44,12 +44,12 @@ from transformers import AutoModelForCausalLM, AutoTokenizer, Trainer, TrainingA
 
 BASE_MODEL = "Qwen/Qwen2.5-1.5B-Instruct"
 ADAPTERS = [
-    ("resume-summary-lora", "resume-summary-lora.jsonl", 5, 384),
-    ("resume-bullets-lora", "resume-bullets-lora.jsonl", 5, 384),
-    ("resume-prose-lora", "resume-prose-lora.jsonl", 6, 384),
-    ("resume-weave-lora", "resume-weave-lora.jsonl", 6, 384),
-    ("resume-skills-lora", "resume-skills-lora.jsonl", 6, 256),
-    ("resume-parser-lora", "resume-parser-lora.jsonl", 8, 512),
+    ("resume-summary-lora", "resume-summary-lora.jsonl", 10, 384, 16, 32),
+    ("resume-bullets-lora", "resume-bullets-lora.jsonl", 5, 384, 8, 16),
+    ("resume-prose-lora", "resume-prose-lora.jsonl", 6, 384, 8, 16),
+    ("resume-weave-lora", "resume-weave-lora.jsonl", 6, 384, 8, 16),
+    ("resume-skills-lora", "resume-skills-lora.jsonl", 6, 256, 8, 16),
+    ("resume-parser-lora", "resume-parser-lora.jsonl", 8, 512, 8, 16),
 ]
 
 def find_data_file(filename):
@@ -66,13 +66,13 @@ def detect_device():
         return "cuda", torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
     return "cpu", torch.float32
 
-def train_one(base_model, tokenizer, device, dtype, name, data_file, epochs, max_len):
+def train_one(base_model, tokenizer, device, dtype, name, data_file, epochs, max_len, r=8, alpha=16):
     data_path = find_data_file(data_file)
-    print(f"\n=== Training {name} from {data_path} (epochs={epochs}, max_len={max_len}) ===")
+    print(f"\n=== Training {name} from {data_path} (epochs={epochs}, max_len={max_len}, r={r}, alpha={alpha}) ===")
 
     lora_cfg = LoraConfig(
-        r=8,
-        lora_alpha=16,
+        r=r,
+        lora_alpha=alpha,
         target_modules=["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"],
         lora_dropout=0.05,
         bias="none",
@@ -155,8 +155,11 @@ def main():
     ).to(device)
     base_model.enable_input_require_grads()
 
-    for name, data_file, epochs, max_len in ADAPTERS:
-        base_model = train_one(base_model, tokenizer, device, dtype, name, data_file, epochs, max_len)
+    only = sys.argv[1] if len(sys.argv) > 1 else None
+    for name, data_file, epochs, max_len, r, alpha in ADAPTERS:
+        if only and only not in name:
+            continue
+        base_model = train_one(base_model, tokenizer, device, dtype, name, data_file, epochs, max_len, r, alpha)
 
     print("\nAll 3 LoRA archives built successfully!")
 
