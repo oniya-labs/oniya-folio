@@ -347,7 +347,8 @@ export async function enhanceWithMink({
   const useToneAdapter =
     !hasWeaveTerms &&
     Boolean(tone && tone !== "executive") &&
-    (sectionType === "summary" || (sectionType === "exp" && experienceFormat === "sentences"));
+    sectionType === "exp" &&
+    experienceFormat === "sentences";
   const loraKind = hasWeaveTerms
     ? "weave"
     : useToneAdapter
