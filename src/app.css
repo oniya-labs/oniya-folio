@@ -83,10 +83,10 @@ h1, h2, h3, h4, strong, b, .on-card-title {
 
 @keyframes minkFlowBorder {
   0% {
-    background-position: 0% 50%;
+    background-position: 0 0, 0% 50%;
   }
   100% {
-    background-position: 200% 50%;
+    background-position: 28px 0, 200% 50%;
   }
 }
 
@@ -95,7 +95,13 @@ h1, h2, h3, h4, strong, b, .on-card-title {
   line-height: 1.55;
   box-shadow: 0 0 0 2px color-mix(in srgb, #7c3aed 10%, transparent);
   background-image:
-    linear-gradient(var(--on-surface, #ffffff), var(--on-surface, #ffffff)),
+    repeating-linear-gradient(
+      -45deg,
+      rgba(37, 99, 235, 0.045) 0px,
+      rgba(37, 99, 235, 0.045) 7px,
+      rgba(124, 58, 237, 0.075) 7px,
+      rgba(124, 58, 237, 0.075) 14px
+    ),
     linear-gradient(
       90deg,
       rgba(37, 99, 235, 0.75),
@@ -104,10 +110,10 @@ h1, h2, h3, h4, strong, b, .on-card-title {
       rgba(59, 130, 246, 0.75),
       rgba(37, 99, 235, 0.75)
     );
-  background-origin: border-box;
+  background-origin: padding-box, border-box;
   background-clip: padding-box, border-box;
-  background-size: 100% 100%, 200% 100%;
-  animation: minkFlowBorder 2.2s linear infinite;
+  background-size: 28px 28px, 200% 100%;
+  animation: minkFlowBorder 1.4s linear infinite;
 }
 
 .mink-pill-float {

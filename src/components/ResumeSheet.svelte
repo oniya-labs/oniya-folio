@@ -23,6 +23,7 @@
   let aiBusyKey = $state(null);
   let aiStatus = $state(null);
   let aiElapsed = $state(0);
+  let customInstruction = $state("");
   let selectedMissing = $state([]);
   let aiAbort = null;
   let aiTimer = null;
@@ -120,6 +121,7 @@
         profile: activeProfile,
         jd,
         experienceFormat,
+        customInstruction,
         tierId: aiSettings.tierId || "mink-1.5b",
         backendPref: aiSettings.backend || "gpu",
         signal: aiAbort.signal,
@@ -338,6 +340,14 @@
           <i class="on-icon on-icon-sparkles" style="--on-icon-size:14px" aria-hidden="true"></i>
           Re-render with Mink
         </button>
+        <input
+          type="text"
+          class="on-input"
+          style="width:240px;height:30px;font-size:12px"
+          bind:value={customInstruction}
+          placeholder="Custom Mink prompt (skills, focus)..."
+          title="Optional instruction appended to Mink prompts"
+        />
         <button class="on-btn" data-variant="ghost" data-size="sm" type="button" onclick={copyMarkdown}>
           <i class="on-icon on-icon-copy" style="--on-icon-size:14px" aria-hidden="true"></i>
           Copy Markdown

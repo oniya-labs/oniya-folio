@@ -15,6 +15,7 @@
   let showPaste = $state(false);
 
   let enhancingKey = $state("");
+  let customInstruction = $state("");
   let enhancedMap = $state({ ...sessionEnhancedMap });
   let enhanceErrorKey = $state("");
   let enhanceErrorMsg = $state("");
@@ -47,6 +48,7 @@
         profile,
         jd: null,
         experienceFormat: "bullets",
+        customInstruction,
         tierId: aiSettings?.tierId || "mink-1.5b",
         backendPref: aiSettings?.backend || "gpu",
         signal: enhanceCtrl.signal,
@@ -275,7 +277,15 @@
     <div class="on-field" style="margin-top:12px">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px">
         <label class="on-label" for="p-sum" style="margin:0">Summary</label>
-        <div style="display:flex;align-items:center;gap:8px">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <input
+            type="text"
+            class="on-input"
+            style="width:260px;height:28px;font-size:12px"
+            bind:value={customInstruction}
+            placeholder="Custom prompt (e.g. add Rust, leadership)..."
+            title="Optional instruction appended to Mink prompts"
+          />
           {#if enhancedMap["summary"]}
             <span class="on-badge" style="font-size:11px;color:var(--on-success,#15803d);border-color:color-mix(in srgb, var(--on-success,#15803d) 30%, var(--on-border))">Updated ✓</span>
           {/if}

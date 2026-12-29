@@ -195,9 +195,18 @@ function buildContextHeader(profile, jd) {
   return `Target Role: ${jdTitle}${jdSkills ? ` | Target Skills: ${jdSkills}` : ""}`;
 }
 
-export function buildEnhancePrompt({ sectionType, sectionData, profile, jd, experienceFormat = "bullets" }) {
+export function buildEnhancePrompt({
+  sectionType,
+  sectionData,
+  profile,
+  jd,
+  experienceFormat = "bullets",
+  customInstruction = "",
+}) {
   const ctx = buildContextHeader(profile, jd);
   const roleOnlyCtx = ctx.split(" | Target Skills:")[0];
+  const extra = String(customInstruction || "").trim();
+  const extraLine = extra ? `\nCustom Instruction: ${extra}` : "";
 
   if (sectionType === "summary") {
     const cleanHeadline = String(profile?.headline || "")
@@ -217,8 +226,8 @@ export function buildEnhancePrompt({ sectionType, sectionData, profile, jd, expe
     return `${ctx}
 Candidate Headline: ${cleanHeadline}
 Candidate Skills: ${skills || "None"}
-${expDigest ? `Candidate Experience: ${expDigest}\n` : ""}Original Summary: ${source}
-Task: Rewrite Original Summary as a cohesive, grammatical 2-3 sentence resume summary in third-person resume voice (no "I" or "I've", start with a complete sentence rather than a title-list opener, avoid repeating company names, NOT a cover letter, no "Responsibilities:", no colons or section labels, no bold markdown, no bullets) aligned with Candidate Experience and Candidate Skills.${weave}
+${expDigest ? `Candidate Experience: ${expDigest}\n` : ""}Original Summary: ${source}${extraLine}
+Task: Rewrite Original Summary as a cohesive, grammatical 2-3 sentence resume summary in third-person resume voice (no "I" or "I've", start with a complete sentence rather than a title-list opener, avoid repeating company names, NOT a cover letter, no "Responsibilities:", no colons or section labels, no bold markdown, no bullets) aligned with Candidate Experience and Candidate Skills.${weave}${extra ? ` Follow Custom Instruction: ${extra}.` : ""}
 
 Resume Summary:`;
   }
@@ -230,20 +239,20 @@ Resume Summary:`;
       ? ` Naturally include ${sectionData.weaveTerms.join(", ")}.`
       : "";
     if (experienceFormat === "sentences") {
-      return `${roleOnlyCtx}\nRole: ${roleHeader}\nRewrite into 2-3 cohesive resume sentences without inventing facts:${weave ? ` (${weave.trim()})` : ""}\n${existing}`;
+      return `${roleOnlyCtx}\nRole: ${roleHeader}${extraLine}\nRewrite into 2-3 cohesive resume sentences without inventing facts:${weave ? ` (${weave.trim()})` : ""}\n${existing}`;
     }
-    return `${roleOnlyCtx}\nRole: ${roleHeader}\nSharpen these resume bullets (one per line starting with "- ", no invented facts):${weave}\n${existing}`;
+    return `${roleOnlyCtx}\nRole: ${roleHeader}${extraLine}\nSharpen these resume bullets (one per line starting with "- ", no invented facts):${weave}\n${existing}`;
   }
 
   if (sectionType === "proj") {
-    return `${ctx}\nProject: ${sectionData.name || "Project"}\nRewrite in 1-2 crisp sentences:\n${sectionData.description || ""}`;
+    return `${ctx}\nProject: ${sectionData.name || "Project"}${extraLine}\nRewrite in 1-2 crisp sentences:\n${sectionData.description || ""}`;
   }
 
   if (sectionType === "skills") {
-    return `${ctx}\nOrder these skills with target-relevant ones first (comma-separated only):\n${(sectionData.skills || []).join(", ")}`;
+    return `${ctx}${extraLine}\nOrder these skills with target-relevant ones first (comma-separated only):\n${(sectionData.skills || []).join(", ")}`;
   }
 
-  return `${ctx}\nRewrite concisely:\n${JSON.stringify(sectionData)}`;
+  return `${ctx}${extraLine}\nRewrite concisely:\n${JSON.stringify(sectionData)}`;
 }
 
 export function cleanMinkOutput(rawText, sectionType, experienceFormat = "bullets") {
@@ -301,6 +310,7 @@ export async function enhanceWithMink({
   profile,
   jd,
   experienceFormat = "bullets",
+  customInstruction = "",
   tierId = "mink-1.5b",
   backendPref = "gpu",
   signal,
@@ -313,7 +323,7 @@ export async function enhanceWithMink({
   const loraKind = needsWeave ? "weave" : "writer";
   await pullAndLoadMink(tierId, backendPref, onProgress, loraKind);
   const eng = await ensureMinkEngine(backendPref);
-  const prompt = buildEnhancePrompt({ sectionType, sectionData, profile, jd, experienceFormat });
+  const prompt = buildEnhancePrompt({ sectionType, sectionData, profile, jd, experienceFormat, customInstruction });
 
   const modeTag = activeLoraKind
     ? ` · ${activeLoraKind} LoRA`
