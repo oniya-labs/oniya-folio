@@ -421,11 +421,43 @@ function titleFromJobUrl(sourceUrl) {
   }
 }
 
+function stripLineMarkdown(line) {
+  return String(line || "")
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+    .replace(/^#{1,6}\s+/, "")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/__([^_]+)__/g, "$1")
+    .replace(/^\*{2,}|\*{2,}$/g, "")
+    .replace(/^_{2,}|_{2,}$/g, "")
+    .trim();
+}
+
+function companyFromJobUrl(sourceUrl) {
+  if (!sourceUrl) return "";
+  try {
+    const { hostname, pathname } = new URL(String(sourceUrl).trim());
+    const host = hostname.toLowerCase();
+    const parts = pathname.split("/").filter(Boolean);
+    if (/(?:^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|workable\.com)$/i.test(host) && parts[0]) {
+      return parts[0].replace(/[-_]+/g, " ").replace(/\b[a-z]/g, (c) => c.toUpperCase());
+    }
+    const labels = host.replace(/^www\./, "").split(".");
+    const careerSub = labels[0];
+    if (/^(careers?|jobs?|talent|recruiting|apply)$/i.test(careerSub) && labels.length >= 3) {
+      return labels[1].replace(/[-_]+/g, " ").replace(/\b[a-z]/g, (c) => c.toUpperCase());
+    }
+    return "";
+  } catch {
+    return "";
+  }
+}
+
 export function parseJobDescription(rawText, sourceUrl = "") {
   const text = String(rawText || "").replace(/\r\n/g, "\n");
-  const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
+  const lines = text.split("\n").map(stripLineMarkdown).filter(Boolean);
   const explicitTitleLine = lines.find((l) => /^(job\s+title|role|position|title)\s*:/i.test(l));
-  const META_LINE_RX = /^(location|country|state|province|city|business\s+unit|time\s+type|employment\s+type|work(?:place)?\s+arrangement|department|team|requisition|req\s*id|job\s*id|posted|date|salary|compensation|benefits|hybrid|remote|on-?site|full-?time|part-?time)\b(?:\s*:|$)/i;
+  const META_LINE_RX = /^(location|country|state\/province(?:\/city)?|state|province|city|business\s+unit|time\s+type|employment\s+type|work(?:place)?\s+arrangement|department|team|requisition|req\s*id|job\s*id|posted|date|salary|compensation|benefits|hybrid|remote|on-?site|full-?time|part-?time)\b(?:\s*:|$)/i;
   const SECTION_HEADER_RX = /^(description\s*(?:&|and)\s*requirements|job\s+description|who\s+we\s+are|about\s+(?:us|the\s+(?:role|company|team))|responsibilities|key\s+responsibilities|requirements|minimum\s+qualifications|preferred\s+qualifications|qualifications|what\s+you(?:'ll|\s+will)\s+do|what\s+we(?:'re|\s+are)\s+looking\s+for|skills(?:\s*(?:&|and)\s*experience)?|perks(?:\s*(?:&|and)\s*benefits)?|overview|summary|a\s+day\s+in\s+the\s+life|must\s+haves?|nice\s+to\s+haves?|compensation(?:\s*(?:&|and)\s*benefits)?)\s*:?$/i;
   const candidateTitleLine = lines.find((l) => (
     !META_LINE_RX.test(l)
@@ -463,6 +495,13 @@ export function parseJobDescription(rawText, sourceUrl = "") {
       location = [cityM?.[1]?.trim(), provM?.[1]?.trim(), countryM?.[1]?.trim()].filter(Boolean).join(", ");
     } else {
       location = location.replace(/\s+(?:Business Unit|Time Type|Work(?:place)? Arrangement|Job ID|Department)\s*:.*$/i, "").trim();
+      const cityLine = lines.find((l) => /^city\s*:/i.test(l));
+      const provLine = lines.find((l) => /^state\/province(?:\/city)?\s*:/i.test(l));
+      const cityVal = cityLine ? cityLine.replace(/^city\s*:\s*/i, "").trim() : "";
+      const provVal = provLine ? provLine.replace(/^state\/province(?:\/city)?\s*:\s*/i, "").trim() : "";
+      if (cityVal || provVal) {
+        location = [cityVal, provVal, location].filter(Boolean).join(", ");
+      }
     }
   }
   if (!location) {
@@ -498,6 +537,9 @@ export function parseJobDescription(rawText, sourceUrl = "") {
     if (aboutCo && !/^(this|our|the|we|it|there)$/i.test(aboutCo[1])) {
       company = aboutCo[1].replace(/^[a-z]/, (c) => c.toUpperCase());
     }
+  }
+  if (!company) {
+    company = companyFromJobUrl(sourceUrl);
   }
   if (companyProfile.length > 320) {
     const slice = companyProfile.slice(0, 320);
