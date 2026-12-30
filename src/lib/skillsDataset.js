@@ -10,12 +10,17 @@ export const SKILLS_TAXONOMY = [
   { name: "Java", category: "Languages", aliases: ["java", "jvm"] },
   { name: "C#", category: "Languages", aliases: ["c#", "csharp", ".net", "dotnet"] },
   { name: "C++", category: "Languages", aliases: ["c++", "cpp"] },
+  { name: "Ruby", category: "Languages", aliases: ["ruby"] },
+  { name: "Swift", category: "Languages", aliases: ["swift", "swiftui"] },
+  { name: "Kotlin", category: "Languages", aliases: ["kotlin"] },
   { name: "SQL", category: "Data & Analytics", aliases: ["sql", "tsql", "pl/sql"] },
   { name: "HTML/CSS", category: "Frontend", aliases: ["html", "html5", "css", "css3", "scss", "sass"] },
 
   // Software: Frontend
   { name: "Svelte", category: "Frontend", aliases: ["svelte", "sveltekit"] },
   { name: "React", category: "Frontend", aliases: ["react", "reactjs", "react.js"] },
+  { name: "React Native", category: "Frontend", aliases: ["react native", "react-native"] },
+  { name: "Flutter", category: "Frontend", aliases: ["flutter", "dart"] },
   { name: "Next.js", category: "Frontend", aliases: ["next.js", "nextjs"] },
   { name: "Vue.js", category: "Frontend", aliases: ["vue", "vue 3", "vue3", "vuejs", "vue.js", "nuxt"] },
   { name: "Tailwind CSS", category: "Frontend", aliases: ["tailwind", "tailwindcss", "tailwind css"] },
@@ -28,6 +33,8 @@ export const SKILLS_TAXONOMY = [
   { name: "Express", category: "Backend", aliases: ["express", "expressjs"] },
   { name: "FastAPI", category: "Backend", aliases: ["fastapi"] },
   { name: "Django", category: "Backend", aliases: ["django"] },
+  { name: "Ruby on Rails", category: "Backend", aliases: ["ruby on rails", "rails", "ror"] },
+  { name: "Kafka", category: "Backend", aliases: ["kafka", "apache kafka"] },
   { name: "REST APIs", category: "Backend", aliases: ["rest", "restful", "rest api", "rest apis"] },
   { name: "GraphQL", category: "Backend", aliases: ["graphql", "apollo"] },
   { name: "gRPC", category: "Backend", aliases: ["grpc", "protobuf"] },
@@ -45,7 +52,10 @@ export const SKILLS_TAXONOMY = [
   // Software: Cloud & DevOps
   { name: "Docker", category: "Cloud & DevOps", aliases: ["docker", "dockerfile", "containers"] },
   { name: "Kubernetes", category: "Cloud & DevOps", aliases: ["k8s", "kubernetes", "helm"] },
-  { name: "AWS", category: "Cloud & DevOps", aliases: ["aws", "amazon web services", "ec2", "s3", "lambda"] },
+  { name: "AWS", category: "Cloud & DevOps", aliases: ["aws", "amazon web services", "s3"] },
+  { name: "AWS Lambda", category: "Cloud & DevOps", aliases: ["aws lambda", "lambda"] },
+  { name: "AWS ECS", category: "Cloud & DevOps", aliases: ["aws ecs", "ecs"] },
+  { name: "AWS EC2", category: "Cloud & DevOps", aliases: ["aws ec2", "ec2"] },
   { name: "GCP", category: "Cloud & DevOps", aliases: ["gcp", "google cloud"] },
   { name: "Azure", category: "Cloud & DevOps", aliases: ["azure", "microsoft azure"] },
   { name: "Terraform", category: "Cloud & DevOps", aliases: ["terraform", "iac"] },
@@ -55,6 +65,7 @@ export const SKILLS_TAXONOMY = [
 
   // AI & Data Science
   { name: "LLM Integration", category: "AI & Data", aliases: ["llm", "llms", "rag", "prompt engineering", "fine-tuning", "lora"] },
+  { name: "Agentic AI", category: "AI & Data", aliases: ["agentic ai", "ai agents", "ai coding agents", "mcp", "mcp servers"] },
   { name: "PyTorch", category: "AI & Data", aliases: ["pytorch", "torch"] },
   { name: "NLP", category: "AI & Data", aliases: ["nlp", "natural language processing", "embeddings"] },
   { name: "Machine Learning", category: "AI & Data", aliases: ["machine learning", "ml", "scikit-learn"] },
@@ -62,6 +73,7 @@ export const SKILLS_TAXONOMY = [
   // Testing & Engineering Practices
   { name: "Automated Testing", category: "Testing & Quality", aliases: ["unit testing", "integration testing", "jest", "vitest", "playwright", "cypress", "pytest"] },
   { name: "System Design", category: "Practices", aliases: ["system design", "architecture", "scalability", "distributed systems"] },
+  { name: "Technical Leadership", category: "Practices", aliases: ["technical leadership", "tech leadership", "tech lead", "technical mentorship"] },
   { name: "Agile / Scrum", category: "Product & Delivery", aliases: ["agile", "scrum", "kanban"] },
   { name: "Security / Auth", category: "Practices", aliases: ["oauth", "oauth2", "jwt", "rbac", "owasp", "tls", "security"] },
   { name: "Observability", category: "Practices", aliases: ["observability", "prometheus", "grafana", "opentelemetry", "structured logging", "datadog", "sentry"] },

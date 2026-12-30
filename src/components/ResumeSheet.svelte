@@ -2,6 +2,8 @@
   import { bulletsToSentences, profileToMarkdown } from "../lib/tailor.js";
   import { groupSkillsByCategory } from "../lib/skillsDataset.js";
   import { scoreProfileAgainstJD } from "../lib/scorer.js";
+  import { tick } from "svelte";
+  import { formatSkillLabel } from "../lib/parser.js";
   import { enhanceWithMink } from "../lib/minkAi.js";
 
   let {
@@ -15,7 +17,11 @@
     onProfileEdit,
   } = $props();
 
-  let activeProfile = $derived(tailorResult?.tailoredProfile || profile);
+  let activeProfile = $derived.by(() => {
+    const base = tailorResult?.tailoredProfile || profile;
+    const customHeadline = application?.targetTitle?.trim();
+    return customHeadline ? { ...base, headline: customHeadline } : base;
+  });
   let liveScore = $derived(jd?.rawText?.trim() ? scoreProfileAgainstJD(activeProfile, jd) : null);
   let copyMsg = $state("");
   let editingSection = $state(null);
@@ -24,9 +30,28 @@
   let aiStatus = $state(null);
   let aiElapsed = $state(0);
   let customInstruction = $state("");
+  let completeRewrite = $state(false);
   let selectedMissing = $state([]);
   let aiAbort = null;
   let aiTimer = null;
+  let rerenderDialogEl = $state(null);
+  let rerenderInputEl = $state(null);
+
+  async function openRerenderModal() {
+    if (aiBusyKey) return;
+    if (!rerenderDialogEl?.open) rerenderDialogEl?.showModal();
+    await tick();
+    rerenderInputEl?.focus();
+  }
+
+  function closeRerenderModal() {
+    if (rerenderDialogEl?.open) rerenderDialogEl.close();
+  }
+
+  function submitRerenderModal() {
+    closeRerenderModal();
+    rerenderWithMink();
+  }
 
   function toggleMissingItem(item) {
     if (selectedMissing.includes(item)) {
@@ -113,7 +138,7 @@
     aiElapsed = 0;
     stopAiTimer();
     aiTimer = setInterval(() => { aiElapsed += 1; }, 1000);
-    aiStatus = { stage: "loading", pct: 0, label: `Preparing ${aiSettings.tierId || "mink-1.5b"}...`, preview: "" };
+    aiStatus = { stage: "loading", pct: 0, label: "Preparing Mink S (0.5B)...", preview: "" };
     try {
       const enhanced = await enhanceWithMink({
         sectionType,
@@ -122,6 +147,7 @@
         jd,
         experienceFormat,
         customInstruction,
+        completeRewrite,
         tone: aiSettings?.tone || "executive",
         tierId: aiSettings.tierId || "mink-1.5b",
         backendPref: aiSettings.backend || "gpu",
@@ -241,6 +267,30 @@
     setTimeout(() => (copyMsg = ""), 2500);
   }
 
+  function syncSectionFromProfile(section, id = null) {
+    if (aiBusyKey) return;
+    if (section === "summary") {
+      commitProfile({ summary: profile.summary || "" });
+    } else if (section === "skills") {
+      commitProfile({ skills: structuredClone($state.snapshot(profile.skills || [])) });
+    } else if (section === "exp" && id) {
+      const src = (profile.experience || []).find((e) => e.id === id);
+      if (!src) return;
+      const nextExp = (activeProfile.experience || []).map((e) =>
+        e.id === id ? structuredClone($state.snapshot(src)) : e
+      );
+      commitProfile({ experience: nextExp });
+    } else if (section === "proj" && id) {
+      const src = (profile.projects || []).find((p) => p.id === id);
+      if (!src) return;
+      const nextProj = (activeProfile.projects || []).map((p) =>
+        p.id === id ? structuredClone($state.snapshot(src)) : p
+      );
+      commitProfile({ projects: nextProj });
+    }
+    window.Oniya?.toast("Updated section from Master Profile.", { variant: "success" });
+  }
+
   async function rerenderWithMink() {
     if (aiBusyKey) return;
     await handleEnhance("summary", "summary", {
@@ -335,20 +385,12 @@
           data-size="sm"
           type="button"
           disabled={Boolean(aiBusyKey)}
-          onclick={rerenderWithMink}
+          onclick={openRerenderModal}
           title="Re-render Summary, Skills, and top Experience role with Mink"
         >
           <i class="on-icon on-icon-sparkles" style="--on-icon-size:14px" aria-hidden="true"></i>
           Re-render with Mink
         </button>
-        <input
-          type="text"
-          class="on-input"
-          style="width:240px;height:30px;font-size:12px"
-          bind:value={customInstruction}
-          placeholder="Custom Mink prompt (skills, focus)..."
-          title="Optional instruction appended to Mink prompts"
-        />
         <button class="on-btn" data-variant="ghost" data-size="sm" type="button" onclick={copyMarkdown}>
           <i class="on-icon on-icon-copy" style="--on-icon-size:14px" aria-hidden="true"></i>
           Copy Markdown
@@ -398,7 +440,7 @@
                 onclick={() => toggleMissingItem(sk)}
               >
                 <i class="on-icon {isSel ? 'on-icon-check' : 'on-icon-plus'}" style="--on-icon-size:11px" aria-hidden="true"></i>
-                {sk}
+                {formatSkillLabel(sk)}
               </button>
             {/each}
             {#each liveScore.missingKeywords as kw}
@@ -408,12 +450,12 @@
                 class="on-btn"
                 data-variant={isSel ? "primary" : "ghost"}
                 data-size="sm"
-                title={`Select missing keyword ${kw}`}
+                title={`Select missing keyword ${formatSkillLabel(kw)}`}
                 style={isSel ? "height:24px;padding:0 9px;font-size:11.5px;border-radius:999px" : "height:24px;padding:0 9px;font-size:11.5px;border-radius:999px;border:1px dashed var(--on-border);color:var(--on-fg-muted)"}
                 onclick={() => toggleMissingItem(kw)}
               >
                 <i class="on-icon {isSel ? 'on-icon-check' : 'on-icon-plus'}" style="--on-icon-size:11px" aria-hidden="true"></i>
-                {kw}
+                {formatSkillLabel(kw)}
               </button>
             {/each}
             {#if selectedMissing.length > 0}
@@ -520,17 +562,34 @@
       >
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
           <h2 style="font-size:12px;text-transform:uppercase;letter-spacing:0.06em;color:var(--on-fg-muted);margin:0">Summary</h2>
-          <button
-            type="button"
-            class="on-btn no-print resume-ai-btn"
-            data-variant="ghost"
-            data-size="sm"
-            disabled={Boolean(aiBusyKey)}
-            onclick={(e) => { e.stopPropagation(); handleEnhance("summary", "summary", { summary: activeProfile.summary, masterSummary: profile.summary }); }}
-          >
-            <i class="on-icon on-icon-sparkles" style="--on-icon-size:12px" aria-hidden="true"></i>
-            {aiBusyKey === "summary" ? "Enhancing..." : "Enhance with Mink"}
-          </button>
+          <div class="on-row no-print" style="gap:4px">
+            <button
+              type="button"
+              class="on-btn resume-ai-btn"
+              data-variant="ghost"
+              data-size="sm"
+              title="Use Summary from Master Profile"
+              aria-label="Use Summary from Master Profile"
+              style="width:26px;height:26px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:var(--on-fg-muted)"
+              disabled={Boolean(aiBusyKey)}
+              onclick={(e) => { e.stopPropagation(); syncSectionFromProfile("summary"); }}
+            >
+              <i class="on-icon on-icon-user" style="--on-icon-size:13px" aria-hidden="true"></i>
+            </button>
+            <button
+              type="button"
+              class="on-btn resume-ai-btn"
+              data-variant="ghost"
+              data-size="sm"
+              title={aiBusyKey === "summary" ? "Enhancing..." : "Enhance Summary with Mink"}
+              aria-label="Enhance Summary with Mink"
+              style="width:26px;height:26px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:var(--on-accent)"
+              disabled={Boolean(aiBusyKey)}
+              onclick={(e) => { e.stopPropagation(); handleEnhance("summary", "summary", { summary: activeProfile.summary, masterSummary: profile.summary }); }}
+            >
+              <i class="on-icon on-icon-sparkles" style="--on-icon-size:13px" aria-hidden="true"></i>
+            </button>
+          </div>
         </div>
         <p style="margin:0;font-size:13.5px;line-height:1.55">{activeProfile.summary}</p>
       </section>
@@ -564,17 +623,34 @@
       >
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
           <h2 style="font-size:12px;text-transform:uppercase;letter-spacing:0.06em;color:var(--on-fg-muted);margin:0">Skills</h2>
-          <button
-            type="button"
-            class="on-btn no-print resume-ai-btn"
-            data-variant="ghost"
-            data-size="sm"
-            disabled={Boolean(aiBusyKey)}
-            onclick={(e) => { e.stopPropagation(); handleEnhance("skills", "skills", { skills: activeProfile.skills }); }}
-          >
-            <i class="on-icon on-icon-sparkles" style="--on-icon-size:12px" aria-hidden="true"></i>
-            {aiBusyKey === "skills" ? "Enhancing..." : "Enhance with Mink"}
-          </button>
+          <div class="on-row no-print" style="gap:4px">
+            <button
+              type="button"
+              class="on-btn resume-ai-btn"
+              data-variant="ghost"
+              data-size="sm"
+              title="Use Skills from Master Profile"
+              aria-label="Use Skills from Master Profile"
+              style="width:26px;height:26px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:var(--on-fg-muted)"
+              disabled={Boolean(aiBusyKey)}
+              onclick={(e) => { e.stopPropagation(); syncSectionFromProfile("skills"); }}
+            >
+              <i class="on-icon on-icon-user" style="--on-icon-size:13px" aria-hidden="true"></i>
+            </button>
+            <button
+              type="button"
+              class="on-btn resume-ai-btn"
+              data-variant="ghost"
+              data-size="sm"
+              title={aiBusyKey === "skills" ? "Enhancing..." : "Enhance Skills with Mink"}
+              aria-label="Enhance Skills with Mink"
+              style="width:26px;height:26px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:var(--on-accent)"
+              disabled={Boolean(aiBusyKey)}
+              onclick={(e) => { e.stopPropagation(); handleEnhance("skills", "skills", { skills: activeProfile.skills }); }}
+            >
+              <i class="on-icon on-icon-sparkles" style="--on-icon-size:13px" aria-hidden="true"></i>
+            </button>
+          </div>
         </div>
         <ul style="margin:0;padding-left:18px;font-size:13px;line-height:1.5">
           {#each groupSkillsByCategory(activeProfile.skills) as grp}
@@ -640,17 +716,34 @@
                   <strong style="font-size:14px">{job.title}{job.company ? ` — ${job.company}` : ""}</strong>
                   <div class="on-row" style="align-items:center;gap:8px">
                     {#if job.period}<span style="font-size:12px;color:var(--on-fg-muted)">{job.period}</span>{/if}
-                    <button
-                      type="button"
-                      class="on-btn no-print resume-ai-btn"
-                      data-variant="ghost"
-                      data-size="sm"
-                      disabled={Boolean(aiBusyKey)}
-                      onclick={(e) => { e.stopPropagation(); handleEnhance("exp", `exp:${job.id}`, job); }}
-                    >
-                      <i class="on-icon on-icon-sparkles" style="--on-icon-size:12px" aria-hidden="true"></i>
-                      {aiBusyKey === `exp:${job.id}` ? "Enhancing..." : "Enhance with Mink"}
-                    </button>
+                    <div class="on-row no-print" style="gap:4px">
+                      <button
+                        type="button"
+                        class="on-btn resume-ai-btn"
+                        data-variant="ghost"
+                        data-size="sm"
+                        title="Use Role from Master Profile"
+                        aria-label="Use Role from Master Profile"
+                        style="width:26px;height:26px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:var(--on-fg-muted)"
+                        disabled={Boolean(aiBusyKey)}
+                        onclick={(e) => { e.stopPropagation(); syncSectionFromProfile("exp", job.id); }}
+                      >
+                        <i class="on-icon on-icon-user" style="--on-icon-size:13px" aria-hidden="true"></i>
+                      </button>
+                      <button
+                        type="button"
+                        class="on-btn resume-ai-btn"
+                        data-variant="ghost"
+                        data-size="sm"
+                        title={aiBusyKey === `exp:${job.id}` ? "Enhancing..." : "Enhance Role with Mink"}
+                        aria-label="Enhance Role with Mink"
+                        style="width:26px;height:26px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:var(--on-accent)"
+                        disabled={Boolean(aiBusyKey)}
+                        onclick={(e) => { e.stopPropagation(); handleEnhance("exp", `exp:${job.id}`, job); }}
+                      >
+                        <i class="on-icon on-icon-sparkles" style="--on-icon-size:13px" aria-hidden="true"></i>
+                      </button>
+                    </div>
                   </div>
                 </div>
                 {#if job.bullets?.length}
@@ -725,17 +818,34 @@
                         {proj.name}
                       {/if}
                     </div>
-                    <button
-                      type="button"
-                      class="on-btn no-print resume-ai-btn"
-                      data-variant="ghost"
-                      data-size="sm"
-                      disabled={Boolean(aiBusyKey)}
-                      onclick={(e) => { e.stopPropagation(); handleEnhance("proj", `proj:${proj.id}`, proj); }}
-                    >
-                      <i class="on-icon on-icon-sparkles" style="--on-icon-size:12px" aria-hidden="true"></i>
-                      {aiBusyKey === `proj:${proj.id}` ? "Enhancing..." : "Enhance with Mink"}
-                    </button>
+                    <div class="on-row no-print" style="gap:4px;flex-shrink:0">
+                      <button
+                        type="button"
+                        class="on-btn resume-ai-btn"
+                        data-variant="ghost"
+                        data-size="sm"
+                        title="Use Project from Master Profile"
+                        aria-label="Use Project from Master Profile"
+                        style="width:26px;height:26px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:var(--on-fg-muted)"
+                        disabled={Boolean(aiBusyKey)}
+                        onclick={(e) => { e.stopPropagation(); syncSectionFromProfile("proj", proj.id); }}
+                      >
+                        <i class="on-icon on-icon-user" style="--on-icon-size:13px" aria-hidden="true"></i>
+                      </button>
+                      <button
+                        type="button"
+                        class="on-btn resume-ai-btn"
+                        data-variant="ghost"
+                        data-size="sm"
+                        title={aiBusyKey === `proj:${proj.id}` ? "Enhancing..." : "Enhance Project with Mink"}
+                        aria-label="Enhance Project with Mink"
+                        style="width:26px;height:26px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:var(--on-accent)"
+                        disabled={Boolean(aiBusyKey)}
+                        onclick={(e) => { e.stopPropagation(); handleEnhance("proj", `proj:${proj.id}`, proj); }}
+                      >
+                        <i class="on-icon on-icon-sparkles" style="--on-icon-size:13px" aria-hidden="true"></i>
+                      </button>
+                    </div>
                   </div>
                 </li>
               {/if}
@@ -867,7 +977,7 @@
       <i class="on-icon on-icon-sparkles" style="--on-icon-size:14px;color:var(--on-accent)" aria-hidden="true"></i>
       <span style="font-size:12.5px;font-weight:500;color:{aiStatus.error ? 'var(--on-danger)' : 'var(--on-fg)'}">
         {aiStatus.stage === "generating" && !aiStatus.preview
-          ? `Mink 1.5B · Thinking... (${aiElapsed}s)`
+          ? `Mink S (0.5B) · Thinking... (${aiElapsed}s)`
           : aiStatus.label}
       </span>
       {#if !aiStatus.error && aiStatus.stage === "downloading"}
@@ -902,6 +1012,64 @@
     {/if}
   </div>
 {/if}
+
+<dialog
+  bind:this={rerenderDialogEl}
+  class="on-dialog no-print"
+  style="width:min(540px,92vw);max-width:92vw;padding:20px 24px 18px;box-sizing:border-box;overflow-x:hidden;outline:none"
+  aria-labelledby="rerender-mink-title"
+  onclick={(e) => e.target === rerenderDialogEl && closeRerenderModal()}
+>
+  <form
+    onsubmit={(e) => { e.preventDefault(); submitRerenderModal(); }}
+    style="display:flex;flex-direction:column;gap:16px;width:100%;box-sizing:border-box"
+  >
+    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding-bottom:14px;border-bottom:1px solid var(--on-border)">
+      <div style="display:flex;align-items:center;gap:12px;min-width:0">
+        <div style="width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--on-accent) 12%,transparent);color:var(--on-accent);flex-shrink:0">
+          <i class="on-icon on-icon-sparkles" style="--on-icon-size:18px" aria-hidden="true"></i>
+        </div>
+        <div style="min-width:0">
+          <h3 id="rerender-mink-title" class="on-card-title" style="margin:0;font-size:16px">Re-render with Mink</h3>
+          <p class="on-card-desc" style="margin:2px 0 0;font-size:12.5px">Re-render Summary, Skills, and top Experience role with an optional prompt.</p>
+        </div>
+      </div>
+      <button
+        type="button"
+        class="on-btn"
+        data-variant="ghost"
+        aria-label="Close modal"
+        style="width:32px;height:32px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;flex-shrink:0"
+        onclick={closeRerenderModal}
+      ><i class="on-icon on-icon-x" style="--on-icon-size:16px" aria-hidden="true"></i></button>
+    </div>
+    <div class="on-field" style="display:flex;flex-direction:column;gap:8px;padding:4px 0">
+      <label class="on-label" for="rerender-custom-prompt" style="margin:0">Custom Mink prompt (optional)</label>
+      <input
+        id="rerender-custom-prompt"
+        bind:this={rerenderInputEl}
+        class="on-input"
+        style="height:40px;padding:0 12px"
+        bind:value={customInstruction}
+        placeholder="e.g. emphasize Ruby on Rails, distributed systems, leadership..."
+      />
+      <p class="on-card-desc" style="margin:2px 0 0;font-size:12px">Leave blank to re-render using the active job description.</p>
+      <label style="display:flex;align-items:center;gap:8px;margin-top:6px;font-size:13px;cursor:pointer;user-select:none">
+        <input type="checkbox" bind:checked={completeRewrite} style="width:16px;height:16px;accent-color:var(--on-accent)" />
+        <span>Complete rewrite (ignore current text)</span>
+      </label>
+    </div>
+    <div style="display:flex;justify-content:flex-end;align-items:center;gap:12px;padding-top:14px;border-top:1px solid var(--on-border)">
+      <button type="button" class="on-btn" data-variant="ghost" style="min-width:88px" onclick={closeRerenderModal}>
+        Cancel
+      </button>
+      <button type="button" class="on-btn" data-variant="primary" style="min-width:150px" onclick={submitRerenderModal}>
+        <i class="on-icon on-icon-sparkles" style="--on-icon-size:15px" aria-hidden="true"></i>
+        Re-render
+      </button>
+    </div>
+  </form>
+</dialog>
 
 <style>
   .resume-editable {

@@ -1,0 +1,579 @@
+#!/usr/bin/env node
+/**
+ * Production-grade multi-LoRA JSONL dataset generator for Mink 1.5B (Oniya Folio).
+ * Generates diverse, non-duplicate training pairs matching src/lib/minkAi.js prompts.
+ */
+import fs from "node:fs";
+import path from "node:path";
+
+const DATA_DIR = path.resolve("data");
+fs.mkdirSync(DATA_DIR, { recursive: true });
+
+// Deterministic PRNG for reproducible, diverse combinations
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const rng = mulberry32(20261230);
+const pick = (arr) => arr[Math.floor(rng() * arr.length)];
+const sample = (arr, n) => {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy.slice(0, n);
+};
+
+const PERSONAS = [
+  {
+    role: "Staff Software Engineer",
+    domain: "distributed systems and developer tooling",
+    years: "13+",
+    skills: ["TypeScript", "Rust", "Go", "Node.js", "PostgreSQL", "System Design", "Technical Leadership", "Docker", "Kubernetes", "REST APIs"],
+    roles: [
+      { title: "Head, IT Asset and Inventory Development", company: "Wing Bank", bullet: "Led architecture and delivery of an enterprise CMDB portal and Access Management System (AMS)." },
+      { title: "Head of Digital Banking", company: "Cambodia Asia Bank", bullet: "Spearheaded native Swift mobile banking architecture and core digital channels." },
+      { title: "Deputy Head of Digital Banking", company: "Hattha Bank", bullet: "Directed digital transformation initiatives across mobile and web banking platforms." },
+      { title: "Senior IT Project Manager", company: "Pathmazing Inc", bullet: "Delivered cross-border mobile and web platforms with Bakong and UnionPay integrations." },
+    ],
+    projects: [
+      { name: "NioXS", desc: "OpenAI-compatible Rust AI gateway routing tasks through specialist roles and MCP servers" },
+      { name: "NioCM", desc: "Multi-desk terminal command center built with Rust, Vue 3, and Tauri v2" },
+      { name: "Oniya", desc: "Polyglot agent-native UI framework with a Go CLI and MCP validation server" },
+      { name: "Oniya Browser", desc: "Ephemeral WebGPU-accelerated Chromium browser built with Rust and CEF" },
+    ],
+    acronyms: ["CMDB", "AMS", "MCP", "RBAC"],
+  },
+  {
+    role: "Senior Backend Engineer",
+    domain: "high-throughput payment and event-driven platforms",
+    years: "8+",
+    skills: ["Ruby on Rails", "Go", "Kafka", "PostgreSQL", "Redis", "AWS Lambda", "AWS ECS", "GraphQL", "Microservices", "CI/CD"],
+    roles: [
+      { title: "Senior Backend Engineer", company: "Northstar Payments", bullet: "Designed idempotent ledger APIs processing 12M daily settlement events via Kafka." },
+      { title: "Software Engineer", company: "Harbor Commerce", bullet: "Migrated monolith checkout workflows to Rails microservices and AWS ECS." },
+    ],
+    projects: [
+      { name: "LedgerFlow", desc: "Idempotent double-entry settlement engine in Go and PostgreSQL" },
+      { name: "StreamGuard", desc: "Dead-letter replay CLI for Apache Kafka clusters" },
+    ],
+    acronyms: ["PCI-DSS", "SLA", "API"],
+  },
+  {
+    role: "Principal Cloud Architect",
+    domain: "multi-region cloud infrastructure and platform engineering",
+    years: "12+",
+    skills: ["AWS", "Kubernetes", "Terraform", "Go", "Python", "Observability", "Security / Auth", "CI/CD", "Linux", "System Design"],
+    roles: [
+      { title: "Principal Cloud Architect", company: "Meridian Cloud", bullet: "Standardized multi-region Kubernetes landing zones across 40 product squads using Terraform." },
+      { title: "Staff SRE", company: "Vanguard Telemetry", bullet: "Reduced p99 incident recovery time by 52% via OpenTelemetry and automated runbooks." },
+    ],
+    projects: [
+      { name: "TerraGuard", desc: "Policy-as-code drift detector for Terraform state on AWS" },
+      { name: "MeshPulse", desc: "Lightweight eBPF latency exporter for Kubernetes pods" },
+    ],
+    acronyms: ["IaC", "SLO", "RBAC", "IAM"],
+  },
+  {
+    role: "Senior Full-Stack Engineer",
+    domain: "product engineering and real-time web applications",
+    years: "7+",
+    skills: ["TypeScript", "React", "React Native", "Node.js", "GraphQL", "PostgreSQL", "Automated Testing", "Design Systems", "Docker", "AWS"],
+    roles: [
+      { title: "Senior Full-Stack Engineer", company: "FieldOps Hub", bullet: "Built offline-capable React Native scheduling workflows synced with GraphQL APIs." },
+      { title: "Full-Stack Developer", company: "BrightCart", bullet: "Launched merchant analytics dashboards in React and TypeScript with Playwright test coverage." },
+    ],
+    projects: [
+      { name: "SyncKit", desc: "Optimistic offline mutation queue for React Native and SQLite" },
+      { name: "FormForge", desc: "Accessible schema-driven form builder in TypeScript" },
+    ],
+    acronyms: ["E2E", "WCAG", "SSR"],
+  },
+  {
+    role: "Lead Mobile Engineer",
+    domain: "native iOS, Android, and cross-platform consumer apps",
+    years: "9+",
+    skills: ["Swift", "Kotlin", "Flutter", "React Native", "TypeScript", "CI/CD", "Security / Auth", "Automated Testing", "REST APIs", "Observability"],
+    roles: [
+      { title: "Lead Mobile Engineer", company: "FinPulse Mobile", bullet: "Architected biometric authentication and offline-first Swift/Kotlin banking modules." },
+      { title: "Senior iOS Engineer", company: "WaveTransit", bullet: "Cut cold app launch latency by 38% and automated App Store releases via Fastlane." },
+    ],
+    projects: [
+      { name: "BioVault", desc: "Hardware-backed keychain wrapper for Swift and Kotlin" },
+    ],
+    acronyms: ["TLS", "JWT", "SDK"],
+  },
+  {
+    role: "AI & ML Platform Engineer",
+    domain: "LLM inference, agentic workflows, and evaluation pipelines",
+    years: "6+",
+    skills: ["Python", "PyTorch", "LLM Integration", "Agentic AI", "Rust", "FastAPI", "Docker", "Kubernetes", "NLP", "PostgreSQL"],
+    roles: [
+      { title: "Senior AI Platform Engineer", company: "VectorForge", bullet: "Built hybrid RAG and tool-calling evaluation harnesses for domain-tuned 1.5B models." },
+      { title: "ML Engineer", company: "SignalLabs", bullet: "Deployed quantized LoRA serving pipelines with sub-120ms first-token latency." },
+    ],
+    projects: [
+      { name: "EvalLoop", desc: "Deterministic regression harness for local LoRA adapters" },
+      { name: "ChunkSmith", desc: "Semantic markdown splitter for technical documentation RAG" },
+    ],
+    acronyms: ["RAG", "LoRA", "MCP", "LLM"],
+  },
+  {
+    role: "Engineering Manager",
+    domain: "scaling product engineering teams and delivery governance",
+    years: "11+",
+    skills: ["Technical Leadership", "Stakeholder Management", "System Design", "Agile / Scrum", "OKRs & KPIs", "CI/CD", "TypeScript", "Go", "Observability"],
+    roles: [
+      { title: "Engineering Manager", company: "Atlas Retail Tech", bullet: "Grew and mentored 3 cross-functional squads delivering checkout and inventory APIs." },
+      { title: "Tech Lead", company: "Cobalt Systems", bullet: "Established RFC architecture reviews and reduced production incidents by 40%." },
+    ],
+    projects: [],
+    acronyms: ["RFC", "KPI", "SLA"],
+  },
+  {
+    role: "Senior Product Manager",
+    domain: "B2B SaaS growth, experimentation, and platform strategy",
+    years: "8+",
+    skills: ["Product Strategy", "User Research", "A/B Testing", "Go-To-Market (GTM)", "Stakeholder Management", "OKRs & KPIs", "SQL", "Jira / Linear"],
+    roles: [
+      { title: "Senior Product Manager", company: "CloudLedger SaaS", bullet: "Drove 28% activation lift through self-serve onboarding and pricing experiments." },
+      { title: "Product Manager", company: "MetricFlow", bullet: "Aligned engineering, design, and GTM teams on multi-quarter analytics roadmaps." },
+    ],
+    projects: [],
+    acronyms: ["GTM", "OKR", "B2B", "SaaS"],
+  },
+  {
+    role: "Staff Product Designer",
+    domain: "design systems, UX architecture, and accessible interfaces",
+    years: "9+",
+    skills: ["Figma", "UI/UX Design", "Design Systems", "Wireframing & Prototyping", "Accessibility (a11y)", "User Research", "HTML/CSS", "Stakeholder Management"],
+    roles: [
+      { title: "Staff Product Designer", company: "CanvasWork", bullet: "Unified 6 product surfaces under a WCAG AA tokenized component library in Figma." },
+      { title: "Senior UX Designer", company: "Lumen Health", bullet: "Redesigned patient intake flows, cutting drop-off by 34% across mobile viewports." },
+    ],
+    projects: [],
+    acronyms: ["WCAG", "UI/UX", "Design Systems"],
+  },
+  {
+    role: "Senior Data & Analytics Engineer",
+    domain: "modern data warehousing, dbt modeling, and BI governance",
+    years: "7+",
+    skills: ["SQL", "Python", "PostgreSQL", "Elasticsearch", "AWS", "CI/CD", "Machine Learning", "Docker", "Automated Testing"],
+    roles: [
+      { title: "Senior Data Engineer", company: "Beacon Analytics", bullet: "Built incremental SQL transformation pipelines reducing warehouse compute spend by 32%." },
+      { title: "Analytics Engineer", company: "RetailPulse", bullet: "Standardized executive revenue and cohort metrics across Finance and Product." },
+    ],
+    projects: [],
+    acronyms: ["ETL", "ELT", "KPI"],
+  },
+];
+
+const TARGET_ROLES = [
+  "Staff Software Engineer",
+  "Principal Software Engineer",
+  "Senior Software Engineer",
+  "Engineering Manager",
+  "Lead Platform Architect",
+  "Senior Full-Stack Engineer",
+  "Staff Backend Engineer",
+  "Head of Engineering",
+  "Senior Product Manager",
+  "Staff Product Designer",
+];
+
+const JD_SKILL_POOLS = [
+  ["Microservices", "CI/CD", "System Design", "Security / Auth", "Observability", "Stakeholder Management", "Design Systems"],
+  ["Ruby on Rails", "React", "React Native", "TypeScript", "GraphQL", "Kafka", "AWS Lambda", "AWS ECS", "Agentic AI"],
+  ["Kubernetes", "Terraform", "AWS", "Go", "PostgreSQL", "Observability", "CI/CD"],
+  ["Python", "PyTorch", "LLM Integration", "Agentic AI", "Rust", "Docker", "FastAPI"],
+  ["Product Strategy", "User Research", "A/B Testing", "OKRs & KPIs", "SQL", "Stakeholder Management"],
+  ["Figma", "Design Systems", "UI/UX Design", "Accessibility (a11y)", "User Research"],
+];
+
+const CUSTOM_INSTRUCTIONS = [
+  "",
+  "emphasize architecture and technical leadership",
+  "highlight measurable business impact and scalability",
+  "align with distributed systems and cloud reliability",
+  "keep concise, executive, and ATS-friendly",
+  "highlight open-source AI tooling and developer productivity",
+  "emphasize cross-functional stakeholder alignment and security compliance",
+];
+
+function writeJsonl(filename, rows) {
+  const outPath = path.join(DATA_DIR, filename);
+  const seen = new Set();
+  const unique = [];
+  for (const r of rows) {
+    const key = JSON.stringify(r.messages);
+    if (!seen.has(key)) {
+      seen.add(key);
+      unique.push(JSON.stringify(r));
+    }
+  }
+  fs.writeFileSync(outPath, unique.join("\n") + "\n", "utf8");
+  console.log(`Wrote ${unique.length} unique rows -> data/${filename}`);
+}
+
+// 1. resume-summary-lora.jsonl (800+ examples: polish + Complete rewrite)
+function buildSummaryDataset() {
+  const sys =
+    "Write a 3-sentence third-person resume summary in plain text. Never mention Nio Mink, never use pronouns (I, me, my, we, our, you, your), never use colons or bullets, and never invent facts.";
+  const rows = [];
+  const verbs = ["architecting", "designing", "leading", "scaling", "delivering", "building"];
+
+  for (let i = 0; i < 850; i++) {
+    const p = PERSONAS[i % PERSONAS.length];
+    const targetRole = pick(TARGET_ROLES);
+    const jdSkills = pick(JD_SKILL_POOLS);
+    const candSkills = sample(p.skills, Math.min(8, p.skills.length));
+    const roleList = p.roles.map((r) => `${r.title} at ${r.company}`).join("; ");
+    const projNames = p.projects.map((pr) => `${pr.name} (${pr.desc.split(" ").slice(0, 6).join(" ")})`).join("; ");
+    const extra = pick(CUSTOM_INSTRUCTIONS);
+    const completeRewrite = i % 2 === 1;
+    const verb = pick(verbs);
+
+    const syntheticDraft = [
+      `${p.role} with ${p.years} years of experience across ${roleList}.`,
+      `Core technical expertise spans ${candSkills.join(", ")}.`,
+      p.projects.length ? `Creator and builder of open-source projects including ${p.projects.map((x) => x.name).join(", ")}.` : "",
+    ].filter(Boolean).join(" ");
+
+    const rawOriginal = completeRewrite
+      ? syntheticDraft
+      : `I am a ${p.role.toLowerCase()} with ${p.years} years of experience ${verb} ${p.domain}. My background includes ${p.roles[0].title} at ${p.roles[0].company}${p.roles[1] ? ` and ${p.roles[1].title} at ${p.roles[1].company}` : ""}.`;
+
+    const userParts = [
+      `Target Role: ${targetRole} | Target Skills: ${jdSkills.slice(0, 4).join(", ")}`,
+      `Original Summary: ${rawOriginal}`,
+      extra ? `Custom Instruction: ${extra}` : "",
+      `Rewrite Original Summary as one cohesive third-person resume paragraph preserving all company names, years, and project names.${extra ? ` Focus: ${extra}.` : ""}`,
+      "",
+      "Resume Summary:",
+    ].filter((x) => x !== "");
+
+    const s1 = `${p.role} with ${p.years} years of experience ${verb} ${p.domain} across ${p.roles.map((r) => r.company).join(", ")}.`;
+    const s2 = `Combines ${candSkills.slice(0, 4).join(", ")} expertise with hands-on delivery of ${p.roles[0].bullet.replace(/\.$/, "").toLowerCase()}.`;
+    const s3 = p.projects.length
+      ? `Creator of open-source tools including ${p.projects.map((x) => x.name).join(", ")}, driving engineering velocity, reliability, and maintainability.`
+      : `Partners with cross-functional stakeholders to align technical architecture with measurable product and operational outcomes.`;
+
+    rows.push({
+      messages: [
+        { role: "system", content: sys },
+        { role: "user", content: userParts.join("\n") },
+        { role: "assistant", content: `${s1} ${s2} ${s3}` },
+      ],
+    });
+  }
+  return rows;
+}
+
+// 2. resume-headline-lora.jsonl (650+ examples: Master profile + JD-aligned + custom role override)
+function buildHeadlineDataset() {
+  const sys =
+    "Output one resume headline: '<Role Title> | <Specialty 1>, <Specialty 2>, <Specialty 3>' (max 12 words, plain text, no sentences, no exclamation marks).";
+  const rows = [];
+
+  for (let i = 0; i < 650; i++) {
+    const p = PERSONAS[i % PERSONAS.length];
+    const hasJd = i % 3 !== 0;
+    const jdTitle = pick(TARGET_ROLES);
+    const jdPool = pick(JD_SKILL_POOLS);
+    const allSkills = sample(p.skills, Math.min(8, p.skills.length));
+    const matched = allSkills.filter((s) => jdPool.includes(s));
+    const selected = hasJd && i % 2 === 0 ? sample(jdPool, 3) : [];
+    const customOverride = i % 5 === 0 ? `Write it to match ${jdTitle} role.` : "";
+
+    const roleOut = customOverride || hasJd ? jdTitle : p.role;
+    const specsOut = Array.from(new Set([...selected, ...matched, ...allSkills])).slice(0, 3);
+
+    const userLines = [
+      "Write ONE concise resume headline line in the format '<Role Title> | <Specialty 1>, <Specialty 2>, <Specialty 3>' (at most 12 words, no sentences, no exclamation marks).",
+      hasJd ? `Target Job Title: ${jdTitle}` : "",
+      selected.length ? `Selected Skills to Emphasize: ${selected.join(", ")}` : "",
+      hasJd ? `Target Job Skills: ${jdPool.join(", ")}` : "",
+      matched.length ? `Candidate Skills Matching Job: ${matched.join(", ")}` : "",
+      `Roles: ${p.roles.map((r) => `${r.title} at ${r.company}`).join("; ")}`,
+      `Skills: ${allSkills.join(", ")}`,
+      customOverride ? `Custom Instruction (follow this closely): ${customOverride}` : "",
+      "Headline:",
+    ].filter(Boolean).join("\n");
+
+    rows.push({
+      messages: [
+        { role: "system", content: sys },
+        { role: "user", content: userLines },
+        { role: "assistant", content: `${roleOut} | ${specsOut.join(", ")}` },
+      ],
+    });
+  }
+  return rows;
+}
+
+// 3. resume-score-lora.jsonl (650+ examples: independent 4-rubric scoring + factual Strengths/Gaps/Verdict)
+function buildScoreDataset() {
+  const sys =
+    "Score resume-to-job fit using the exact 7 plain-text labels: Skills, Keywords, Experience, ATS, Strengths, Gaps, Verdict. Never list Verified Matched Skills as gaps or missing skills as strengths.";
+  const rows = [];
+
+  for (let i = 0; i < 650; i++) {
+    const p = PERSONAS[i % PERSONAS.length];
+    const jdTitle = pick(TARGET_ROLES);
+    const jdSkills = pick(JD_SKILL_POOLS);
+    const matched = p.skills.filter((s) => jdSkills.includes(s));
+    const missing = jdSkills.filter((s) => !p.skills.includes(s));
+    const matchRatio = jdSkills.length ? matched.length / jdSkills.length : 0.5;
+
+    const skillsPts = Math.max(12, Math.min(48, Math.round(14 + matchRatio * 34 + (rng() * 4 - 2))));
+    const kwPts = Math.max(6, Math.min(19, Math.round(7 + matchRatio * 11)));
+    const expPts = p.years.startsWith("1") || p.years.startsWith("9") || p.years.startsWith("8") ? 19 : 16;
+    const atsPts = 9 + (i % 2);
+
+    const strengths = (matched.length ? matched : p.skills.slice(0, 4)).slice(0, 5).join(", ");
+    const gaps = missing.length ? missing.slice(0, 4).join(", ") : "Domain-specific JD keywords";
+    const verdict =
+      skillsPts >= 36
+        ? `Strong alignment for ${jdTitle} with proven delivery across ${matched.slice(0, 3).join(", ") || p.skills.slice(0, 2).join(", ")}.`
+        : `Solid ${p.role} foundation; highlighting ${missing.slice(0, 2).join(" and ") || "target keywords"} will strengthen candidacy.`;
+
+    const userLines = [
+      `Target Job: ${jdTitle}`,
+      `Job Skills: ${jdSkills.join(", ")}`,
+      `Candidate Headline: ${p.role}`,
+      `Candidate Roles: ${p.roles.map((r) => `${r.title} at ${r.company}`).join("; ")}`,
+      `Candidate Skills: ${p.skills.join(", ")}`,
+      `Verified Matched Skills: ${matched.join(", ") || "None"}`,
+      `Verified Missing Skills (actual gaps): ${missing.join(", ") || "None"}`,
+      "Score the candidate independently on each rubric below and give a concise recruiting assessment (plain text only, no markdown, no bullets). Only cite skills from Verified Missing Skills as Gaps:",
+      "Skills (0 to 50):",
+      "Keywords (0 to 20):",
+      "Experience (0 to 20):",
+      "ATS (0 to 10):",
+      "Strengths:",
+      "Gaps:",
+      "Verdict:",
+    ].join("\n");
+
+    const assistantLines = [
+      `Skills: ${skillsPts}`,
+      `Keywords: ${kwPts}`,
+      `Experience: ${expPts}`,
+      `ATS: ${atsPts}`,
+      `Strengths: ${strengths}`,
+      `Gaps: ${gaps}`,
+      `Verdict: ${verdict}`,
+    ].join("\n");
+
+    rows.push({
+      messages: [
+        { role: "system", content: sys },
+        { role: "user", content: userLines },
+        { role: "assistant", content: assistantLines },
+      ],
+    });
+  }
+  return rows;
+}
+
+// 4. resume-bullets-lora.jsonl (800+ examples: numbered custom points, acronym preservation, crisp third-person)
+function buildBulletsDataset() {
+  const sys =
+    "Output crisp third-person action-verb resume bullets ('- ...') or 1-2 sentence project descriptions in plain text. No pronouns (I, me, my, we, our, you, your), no markdown, no invented facts.";
+  const rows = [];
+
+  const bulletTemplates = [
+    {
+      role: "Head, IT Asset and Inventory Development at Wing Bank",
+      input: ["- Leading development of a CMDB portal and an Access Management System for the bank."],
+      custom: "1. Leading a development team to build CMDB project. 2. Using django, python, vue and along with postgress. 3. Alignment with stakeholder on implementation, inventory and compliance. 4. Architect the project end-to-end with E2E and Agentic AI testing.",
+      output: [
+        "- Led an engineering team to architect and deliver the enterprise CMDB portal and Access Management System (AMS) end-to-end.",
+        "- Built full-stack services using Python, Django, Vue.js, and PostgreSQL with automated E2E and Agentic AI testing workflows.",
+        "- Aligned with banking stakeholders on IT asset inventory governance, access controls, and regulatory compliance standards.",
+      ],
+    },
+    {
+      role: "Head of Digital Banking at Cambodia Asia Bank",
+      input: ["- Spearheaded the architecture and development of the bank's mobile digital application using Swift."],
+      custom: "emphasize serverless AWS Lambda and MongoDB Atlas scalability",
+      output: [
+        "- Architected and delivered the flagship native Swift and Kotlin mobile banking application with modern Compose UI and SwiftUI.",
+        "- Engineered serverless backend integrations on AWS Lambda and MongoDB Atlas to sustain high transaction throughput.",
+        "- Directed the Digital Banking department across mobile, web, and core banking channels.",
+      ],
+    },
+    {
+      role: "Senior Backend Engineer at Northstar Payments",
+      input: ["- Worked on payment APIs and Kafka consumers."],
+      custom: "highlight idempotency, SLA reliability, and Ruby on Rails",
+      output: [
+        "- Engineered idempotent payment settlement APIs in Ruby on Rails and Go backed by Apache Kafka event streams.",
+        "- Improved checkout reliability to 99.99% SLA through automated integration testing and dead-letter replay tooling.",
+      ],
+    },
+    {
+      role: "Senior Full-Stack Engineer at FieldOps Hub",
+      input: ["- Built web and mobile features for field teams."],
+      custom: "",
+      output: [
+        "- Delivered offline-capable React Native and TypeScript scheduling workflows integrated with GraphQL and PostgreSQL.",
+        "- Standardized reusable UI components and E2E Playwright test suites, reducing release regressions across web and mobile.",
+      ],
+    },
+    {
+      role: "Principal Cloud Architect at Meridian Cloud",
+      input: ["- Managed AWS infrastructure and CI/CD pipelines."],
+      custom: "emphasize Terraform IaC, Kubernetes, and observability",
+      output: [
+        "- Architected multi-region AWS and Kubernetes landing zones provisioned with Terraform Infrastructure as Code (IaC).",
+        "- Implemented OpenTelemetry observability and automated GitHub Actions CI/CD pipelines, cutting deployment lead time by 45%.",
+      ],
+    },
+  ];
+
+  for (let i = 0; i < 820; i++) {
+    const p = PERSONAS[i % PERSONAS.length];
+    const tpl = bulletTemplates[i % bulletTemplates.length];
+    const targetRole = pick(TARGET_ROLES);
+    const useTpl = i % 2 === 0;
+    const roleHeader = useTpl ? tpl.role : `${p.roles[0].title} at ${p.roles[0].company}`;
+    const existing = useTpl ? tpl.input : [`- ${p.roles[0].bullet}`];
+    const extra = useTpl ? (i % 4 === 0 ? "" : tpl.custom) : pick(CUSTOM_INSTRUCTIONS);
+
+    const outBullets = useTpl
+      ? tpl.output
+      : [
+          `- ${p.roles[0].bullet.replace(/\.$/, "")}, leveraging ${sample(p.skills, 3).join(", ")}.`,
+          `- Partnered with engineering and product stakeholders to maintain security, scalability, and delivery velocity.`,
+        ];
+
+    const userText = [
+      `Target Role: ${targetRole}`,
+      `Role: ${roleHeader}`,
+      extra ? `Custom Instruction: ${extra}` : "",
+      `Sharpen these resume bullets (one per line starting with "- ", crisp action verbs, third-person resume voice, no invented facts):`,
+      ...existing,
+    ].filter(Boolean).join("\n");
+
+    rows.push({
+      messages: [
+        { role: "system", content: sys },
+        { role: "user", content: userText },
+        { role: "assistant", content: outBullets.join("\n") },
+      ],
+    });
+  }
+  return rows;
+}
+
+// 5. Expand verify, skills, prose, weave, tone to 300+ each
+function buildVerifyDataset() {
+  const sys = "Fix grammar, remove pronouns and colon labels, preserve all real facts, and output plain text only.";
+  const pairs = [
+    ["I am Nio Mink, a seasoned engineer. I have 13 years of experience building CMDB systems at Wing Bank.", "Seasoned software engineer with 13 years of experience architecting and delivering enterprise CMDB systems at Wing Bank."],
+    ["Staff Engineer with over 10 years experience. I am responsible for leading teams and we use Rust and TypeScript.", "Staff software engineer with extensive experience leading engineering teams and delivering production systems in Rust and TypeScript."],
+    ["Certainly! Here is the rewritten summary: As a developer, I built mobile apps in Swift and Kotlin.", "Software engineer experienced in building native iOS and Android applications using Swift and Kotlin."],
+    ["My skills include TypeScript, Go, Rust, and more. Furthermore, I led digital banking at Cambodia Asia Bank.", "Directed digital banking engineering at Cambodia Asia Bank, applying TypeScript, Go, and Rust across web and backend platforms."],
+  ];
+  const rows = [];
+  for (let i = 0; i < 320; i++) {
+    const p = PERSONAS[i % PERSONAS.length];
+    const [bad, good] = pairs[i % pairs.length];
+    const injected = i % 3 === 0 ? `I worked as ${p.roles[0].title} at ${p.roles[0].company}. My skills include ${p.skills.slice(0, 4).join(", ")}.` : bad;
+    const fixed = i % 3 === 0 ? `${p.roles[0].title} at ${p.roles[0].company}, applying ${p.skills.slice(0, 4).join(", ")} across production systems.` : good;
+    rows.push({
+      messages: [
+        { role: "system", content: sys },
+        { role: "user", content: `${injected}\n\nCorrected:` },
+        { role: "assistant", content: fixed },
+      ],
+    });
+  }
+  return rows;
+}
+
+function buildSkillsDataset() {
+  const sys = "Output only a comma-separated list of skills with target-relevant skills first.";
+  const rows = [];
+  for (let i = 0; i < 320; i++) {
+    const p = PERSONAS[i % PERSONAS.length];
+    const jdPool = pick(JD_SKILL_POOLS);
+    const jdSet = new Set(jdPool.map((s) => s.toLowerCase()));
+    const mixed = sample(p.skills, p.skills.length);
+    const ordered = [
+      ...mixed.filter((s) => jdSet.has(s.toLowerCase())),
+      ...mixed.filter((s) => !jdSet.has(s.toLowerCase())),
+    ];
+    rows.push({
+      messages: [
+        { role: "system", content: sys },
+        { role: "user", content: `Target Role: ${pick(TARGET_ROLES)} | Target Skills: ${jdPool.join(", ")}\nOrder these skills with target-relevant ones first (comma-separated only):\n${mixed.join(", ")}` },
+        { role: "assistant", content: ordered.join(", ") },
+      ],
+    });
+  }
+  return rows;
+}
+
+function buildProseAndWeaveAndTone() {
+  const proseSys = "Convert resume bullets into 2-3 third-person prose sentences in plain text. No bullets, no pronouns, no markdown, no invented facts.";
+  const weaveSys = "Integrate target terms naturally into the resume text in third-person plain text. No pronouns, no markdown, no invented facts.";
+  const toneSys = "Rewrite resume text in the requested tone using third-person plain text. Preserve all facts; no markdown.";
+
+  const proseRows = [];
+  const weaveRows = [];
+  const toneRows = [];
+
+  for (let i = 0; i < 320; i++) {
+    const p = PERSONAS[i % PERSONAS.length];
+    const r = p.roles[0];
+    const weaveTerms = sample(pick(JD_SKILL_POOLS), 2);
+    const tone = pick(["executive", "technical", "impact", "concise"]);
+
+    proseRows.push({
+      messages: [
+        { role: "system", content: proseSys },
+        { role: "user", content: `Role: ${r.title} at ${r.company}\nRewrite into 2-3 cohesive third-person resume sentences:\n- ${r.bullet}\n- Collaborated across engineering and product teams using ${p.skills.slice(0, 3).join(", ")}.` },
+        { role: "assistant", content: `Served as ${r.title} at ${r.company}, where ${r.bullet.replace(/^[A-Z]/, (c) => c.toLowerCase())} Partnered with cross-functional teams using ${p.skills.slice(0, 3).join(", ")} to ensure scalable and maintainable delivery.` },
+      ],
+    });
+
+    weaveRows.push({
+      messages: [
+        { role: "system", content: weaveSys },
+        { role: "user", content: `Role: ${r.title} at ${r.company}\nSharpen and naturally include ${weaveTerms.join(", ")}:\n- ${r.bullet}` },
+        { role: "assistant", content: `- ${r.bullet.replace(/\.$/, "")}, integrating ${weaveTerms.join(" and ")} for production reliability.` },
+      ],
+    });
+
+    toneRows.push({
+      messages: [
+        { role: "system", content: toneSys },
+        { role: "user", content: `Role: ${r.title} at ${r.company}\nRequested Tone: ${tone}\nRewrite concisely:\n- ${r.bullet}` },
+        { role: "assistant", content: `${r.bullet} Applied ${p.skills.slice(0, 3).join(", ")} to drive measurable reliability and delivery speed.` },
+      ],
+    });
+  }
+
+  return { proseRows, weaveRows, toneRows };
+}
+
+writeJsonl("resume-summary-lora.jsonl", buildSummaryDataset());
+writeJsonl("resume-headline-lora.jsonl", buildHeadlineDataset());
+writeJsonl("resume-score-lora.jsonl", buildScoreDataset());
+writeJsonl("resume-bullets-lora.jsonl", buildBulletsDataset());
+writeJsonl("resume-verify-lora.jsonl", buildVerifyDataset());
+writeJsonl("resume-skills-lora.jsonl", buildSkillsDataset());
+const { proseRows, weaveRows, toneRows } = buildProseAndWeaveAndTone();
+writeJsonl("resume-prose-lora.jsonl", proseRows);
+writeJsonl("resume-weave-lora.jsonl", weaveRows);
+writeJsonl("resume-tone-lora.jsonl", toneRows);

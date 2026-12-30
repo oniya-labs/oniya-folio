@@ -42,16 +42,18 @@ from datasets import load_dataset
 from peft import LoraConfig, get_peft_model
 from transformers import AutoModelForCausalLM, AutoTokenizer, Trainer, TrainingArguments
 
-BASE_MODEL = "Qwen/Qwen2.5-1.5B-Instruct"
+BASE_MODEL = "Qwen/Qwen2.5-0.5B-Instruct"
 ADAPTERS = [
-    ("resume-summary-lora", "resume-summary-lora.jsonl", 6, 448, 16, 32),
-    ("resume-bullets-lora", "resume-bullets-lora.jsonl", 5, 384, 8, 16),
-    ("resume-prose-lora", "resume-prose-lora.jsonl", 6, 384, 8, 16),
-    ("resume-weave-lora", "resume-weave-lora.jsonl", 6, 384, 8, 16),
-    ("resume-skills-lora", "resume-skills-lora.jsonl", 6, 256, 8, 16),
-    ("resume-parser-lora", "resume-parser-lora.jsonl", 8, 512, 8, 16),
-    ("resume-tone-lora", "resume-tone-lora.jsonl", 6, 384, 8, 16),
-    ("resume-verify-lora", "resume-verify-lora.jsonl", 6, 384, 8, 16),
+    ("resume-summary-lora", "resume-summary-lora.jsonl", 3, 448, 16, 32),
+    ("resume-headline-lora", "resume-headline-lora.jsonl", 3, 384, 16, 32),
+    ("resume-score-lora", "resume-score-lora.jsonl", 3, 512, 16, 32),
+    ("resume-bullets-lora", "resume-bullets-lora.jsonl", 3, 384, 16, 32),
+    ("resume-weave-lora", "resume-weave-lora.jsonl", 3, 384, 8, 16),
+    ("resume-skills-lora", "resume-skills-lora.jsonl", 3, 256, 8, 16),
+    ("resume-prose-lora", "resume-prose-lora.jsonl", 5, 384, 8, 16),
+    ("resume-parser-lora", "resume-parser-lora.jsonl", 6, 512, 8, 16),
+    ("resume-tone-lora", "resume-tone-lora.jsonl", 5, 384, 8, 16),
+    ("resume-verify-lora", "resume-verify-lora.jsonl", 5, 384, 8, 16),
 ]
 
 def find_data_file(filename):
@@ -105,16 +107,19 @@ def train_one(base_model, tokenizer, device, dtype, name, data_file, epochs, max
     out_dir = os.path.join("/kaggle/working", name) if os.path.exists("/kaggle/working") else os.path.join("dist-lora", name)
     ckpt_dir = out_dir + "-ckpt"
 
+    batch_size = 8 if dtype == torch.bfloat16 else 4
     train_args = TrainingArguments(
         output_dir=ckpt_dir,
         num_train_epochs=epochs,
-        per_device_train_batch_size=2,
+        per_device_train_batch_size=batch_size,
         gradient_accumulation_steps=2,
         gradient_checkpointing=True,
         learning_rate=2e-4,
+        warmup_ratio=0.05,
+        lr_scheduler_type="cosine",
         fp16=(dtype == torch.float16),
         bf16=(dtype == torch.bfloat16),
-        logging_steps=10,
+        logging_steps=20,
         save_strategy="no",
         report_to="none",
         dataloader_pin_memory=False,

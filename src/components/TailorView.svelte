@@ -1,8 +1,11 @@
 <script>
+  import { tick } from "svelte";
   import { oniyaDropzone } from "@oniya-labs/ui/svelte";
   import { extractTextFromFile } from "../lib/parser.js";
+  import { scoreProfileAgainstJD } from "../lib/scorer.js";
   import { fetchJobFromUrl } from "../lib/jdFetcher.js";
   import { isHttpUrl } from "../lib/jdHtmlParser.js";
+  import { enhanceWithMink, scoreWithMink } from "../lib/minkAi.js";
 
   let {
     jdText = $bindable(""),
@@ -16,6 +19,8 @@
     skillRoleMap = $bindable({}),
     onSkillRoleMapChange,
     experience = [],
+    profile = null,
+    aiSettings = { tierId: "mink-1.5b", backend: "gpu" },
     extraNotes = $bindable(""),
     onExtraNotesChange,
     targetTitle = $bindable(""),
@@ -28,6 +33,77 @@
 
   let isFetchingUrl = $state(false);
   let urlStatus = $state("");
+  let isEnhancingHeadline = $state(false);
+  let headlineCustomPrompt = $state("");
+  let headlineCompleteRewrite = $state(false);
+  let headlineDialogEl = $state(null);
+  let headlineInputEl = $state(null);
+  let isAiScoring = $state(false);
+  let aiScoreResult = $state(null);
+  let aiScoreStatus = $state("");
+
+  async function runAiMatchScore() {
+    if (isAiScoring || !hasJd || !profile) return;
+    isAiScoring = true;
+    aiScoreStatus = "Preparing Mink...";
+    try {
+      const targetProfile = tailorResult?.tailoredProfile || profile;
+      const res = await scoreWithMink({
+        profile: targetProfile,
+        jd,
+        baselineScore: activeScore,
+        tierId: aiSettings?.tierId || "mink-1.5b",
+        backendPref: aiSettings?.backend || "gpu",
+        onProgress: (p) => {
+          if (p?.label) aiScoreStatus = p.label;
+        },
+      });
+      aiScoreResult = res;
+    } catch (err) {
+      window.Oniya?.toast(err?.message || "Could not run AI scoring.", { variant: "danger" });
+    } finally {
+      isAiScoring = false;
+      aiScoreStatus = "";
+    }
+  }
+
+  async function openHeadlineModal() {
+    if (isEnhancingHeadline) return;
+    if (!headlineDialogEl?.open) headlineDialogEl?.showModal();
+    await tick();
+    headlineInputEl?.focus();
+  }
+
+  function closeHeadlineModal() {
+    if (headlineDialogEl?.open) headlineDialogEl.close();
+  }
+
+  async function submitHeadlineEnhance() {
+    closeHeadlineModal();
+    if (isEnhancingHeadline) return;
+    isEnhancingHeadline = true;
+    try {
+      const next = await enhanceWithMink({
+        sectionType: "headline",
+        sectionData: { headline: targetTitle || jd?.title || "", selectedSkills },
+        profile,
+        jd,
+        customInstruction: headlineCustomPrompt,
+        completeRewrite: headlineCompleteRewrite,
+        tone: aiSettings?.tone || "executive",
+        tierId: aiSettings?.tierId || "mink-1.5b",
+        backendPref: aiSettings?.backend || "gpu",
+      });
+      if (next && typeof next === "string") {
+        setTargetTitle(next);
+        window.Oniya?.toast("Target role headline updated with Mink.", { variant: "success" });
+      }
+    } catch (err) {
+      window.Oniya?.toast(err?.message || "Could not enhance headline with Mink.", { variant: "danger" });
+    } finally {
+      isEnhancingHeadline = false;
+    }
+  }
 
   function setJdText(val) {
     jdText = val;
@@ -79,7 +155,12 @@
   }
 
   let hasJd = $derived(Boolean(jd?.rawText?.trim()));
-  let activeScore = $derived(tailorResult ? tailorResult.afterScore : beforeScore);
+  let liveAfterScore = $derived(
+    tailorResult?.tailoredProfile && jd
+      ? scoreProfileAgainstJD(tailorResult.tailoredProfile, jd)
+      : tailorResult?.afterScore || null
+  );
+  let activeScore = $derived(liveAfterScore || beforeScore);
   let beforeMatchedSet = $derived(new Set(beforeScore?.matchedSkills || []));
   let addedMatched = $derived(
     tailorResult
@@ -212,14 +293,29 @@
 
       <div class="on-field" style="margin-bottom:16px">
         <label class="on-label" for="t-role">Target Role Headline (optional)</label>
-        <input
-          id="t-role"
-          class="on-input"
-          style="margin-top:4px"
-          value={targetTitle}
-          oninput={(e) => setTargetTitle(e.currentTarget.value)}
-          placeholder={jd?.title || "Target role title"}
-        />
+        <div style="position:relative;display:flex;align-items:center;margin-top:4px">
+          <input
+            id="t-role"
+            class={["on-input", isEnhancingHeadline && "mink-field-active"]}
+            style="width:100%;padding-right:38px"
+            value={targetTitle}
+            oninput={(e) => setTargetTitle(e.currentTarget.value)}
+            placeholder={jd?.title || "Target role title"}
+          />
+          <button
+            type="button"
+            class="on-btn"
+            data-variant="ghost"
+            data-size="sm"
+            title={isEnhancingHeadline ? "Enhancing..." : "Enhance Target Headline with Mink"}
+            aria-label="Enhance Target Headline with Mink"
+            disabled={isEnhancingHeadline}
+            style="position:absolute;right:4px;width:28px;height:28px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:var(--on-accent)"
+            onclick={openHeadlineModal}
+          >
+            <i class="on-icon on-icon-sparkles" style="--on-icon-size:14px" aria-hidden="true"></i>
+          </button>
+        </div>
       </div>
 
       <div class="on-field" style="margin-bottom:16px">
@@ -358,15 +454,107 @@
           <h3 class="on-card-title">JD Match Score</h3>
           <span class="on-card-desc">{jd?.title || "Waiting for Job Description"}</span>
         </div>
-        <div class="on-row" style="gap:6px">
+        <div class="on-row" style="gap:6px;align-items:center">
           <span class="on-badge" style="font-size:13px;padding:4px 10px">Before: {beforeScore?.total ?? 0}%</span>
-          {#if tailorResult}
+          {#if liveAfterScore}
+            {@const liveDelta = liveAfterScore.total - (beforeScore?.total ?? 0)}
             <span class="on-badge" style="font-size:13px;padding:4px 10px;background:color-mix(in srgb,#10b981 18%,transparent);color:#10b981">
-              After: {tailorResult.afterScore.total}% ({tailorResult.delta >= 0 ? "+" : ""}{tailorResult.delta}%)
+              After: {liveAfterScore.total}% ({liveDelta >= 0 ? "+" : ""}{liveDelta}%)
             </span>
           {/if}
+          <button
+            type="button"
+            class="on-btn"
+            data-variant="ghost"
+            data-size="sm"
+            disabled={!hasJd || !profile || isAiScoring}
+            title="Evaluate fit with Mink AI"
+            onclick={runAiMatchScore}
+          >
+            <i class="on-icon on-icon-sparkles" style="--on-icon-size:13px;color:var(--on-accent)" aria-hidden="true"></i>
+            {isAiScoring ? "Scoring..." : "AI Score"}
+          </button>
         </div>
       </div>
+
+      {#if isAiScoring && aiScoreStatus}
+        <div style="margin-top:12px;padding:10px 12px;border-radius:var(--on-radius-md);background:var(--on-surface-muted);font-size:12.5px;color:var(--on-fg-muted);display:flex;align-items:center;gap:8px">
+          <i class="on-icon on-icon-sparkles" style="--on-icon-size:14px;color:var(--on-accent)" aria-hidden="true"></i>
+          <span>{aiScoreStatus}</span>
+        </div>
+      {:else if aiScoreResult}
+        <div style="margin-top:12px;padding:14px 16px;border-radius:var(--on-radius-md);border:1px solid color-mix(in srgb,var(--on-accent) 28%,var(--on-border));background:color-mix(in srgb,var(--on-accent) 5%,transparent)">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px">
+            <div style="display:flex;align-items:center;gap:8px">
+              <i class="on-icon on-icon-sparkles" style="--on-icon-size:14px;color:var(--on-accent)" aria-hidden="true"></i>
+              <strong style="font-size:13px">Mink AI Assessment</strong>
+              {#if aiScoreResult.score !== null}
+                <span class="on-badge" style="font-size:12px;font-weight:600;background:color-mix(in srgb,var(--on-accent) 14%,transparent);color:var(--on-accent)">{aiScoreResult.score}%</span>
+              {/if}
+            </div>
+            <button
+              type="button"
+              class="on-btn"
+              data-variant="ghost"
+              data-size="sm"
+              aria-label="Dismiss AI score"
+              style="width:24px;height:24px;padding:0;display:inline-flex;align-items:center;justify-content:center"
+              onclick={() => (aiScoreResult = null)}
+            ><i class="on-icon on-icon-x" style="--on-icon-size:12px" aria-hidden="true"></i></button>
+          </div>
+
+          {#if aiScoreResult.breakdown}
+            <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 14px;margin-bottom:10px">
+              <div>
+                <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:3px">
+                  <span>Skills Coverage</span>
+                  <strong>{aiScoreResult.breakdown.skills}/50</strong>
+                </div>
+                <div style="height:5px;border-radius:999px;background:var(--on-border);overflow:hidden">
+                  <div style={`height:100%;background:var(--on-accent);width:${Math.round((aiScoreResult.breakdown.skills / 50) * 100)}%`}></div>
+                </div>
+              </div>
+              <div>
+                <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:3px">
+                  <span>JD Keywords</span>
+                  <strong>{aiScoreResult.breakdown.keywords}/20</strong>
+                </div>
+                <div style="height:5px;border-radius:999px;background:var(--on-border);overflow:hidden">
+                  <div style={`height:100%;background:var(--on-accent);width:${Math.round((aiScoreResult.breakdown.keywords / 20) * 100)}%`}></div>
+                </div>
+              </div>
+              <div>
+                <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:3px">
+                  <span>Experience &amp; Impact</span>
+                  <strong>{aiScoreResult.breakdown.experience}/20</strong>
+                </div>
+                <div style="height:5px;border-radius:999px;background:var(--on-border);overflow:hidden">
+                  <div style={`height:100%;background:var(--on-accent);width:${Math.round((aiScoreResult.breakdown.experience / 20) * 100)}%`}></div>
+                </div>
+              </div>
+              <div>
+                <div style="display:flex;justify-content:space-between;font-size:11.5px;margin-bottom:3px">
+                  <span>ATS Readiness</span>
+                  <strong>{aiScoreResult.breakdown.ats}/10</strong>
+                </div>
+                <div style="height:5px;border-radius:999px;background:var(--on-border);overflow:hidden">
+                  <div style={`height:100%;background:var(--on-accent);width:${Math.round((aiScoreResult.breakdown.ats / 10) * 100)}%`}></div>
+                </div>
+              </div>
+            </div>
+          {/if}
+
+          {#if aiScoreResult.strengths}
+            <div style="font-size:12.5px;line-height:1.45"><strong>Strengths:</strong> {aiScoreResult.strengths}</div>
+          {/if}
+          {#if aiScoreResult.gaps}
+            <div style="font-size:12.5px;line-height:1.45;margin-top:4px"><strong>Gaps:</strong> {aiScoreResult.gaps}</div>
+          {/if}
+          {#if aiScoreResult.verdict}
+            <div style="font-size:12.5px;line-height:1.45;margin-top:4px;color:var(--on-fg-muted)">{aiScoreResult.verdict}</div>
+          {/if}
+        </div>
+      {/if}
 
       {#if beforeScore}
         <div class="on-stack" style="margin-top:16px;gap:12px">
@@ -375,7 +563,7 @@
               <span>Skills Coverage</span>
               <span>
                 {beforeScore.breakdown.skills}/50
-                {#if tailorResult}<strong> → {tailorResult.afterScore.breakdown.skills}/50</strong>{/if}
+                {#if liveAfterScore}<strong> → {liveAfterScore.breakdown.skills}/50</strong>{/if}
               </span>
             </div>
             <progress class="on-progress" max="50" value={activeScore.breakdown.skills}></progress>
@@ -385,7 +573,7 @@
               <span>JD Keywords</span>
               <span>
                 {beforeScore.breakdown.keywords}/20
-                {#if tailorResult}<strong> → {tailorResult.afterScore.breakdown.keywords}/20</strong>{/if}
+                {#if liveAfterScore}<strong> → {liveAfterScore.breakdown.keywords}/20</strong>{/if}
               </span>
             </div>
             <progress class="on-progress" max="20" value={activeScore.breakdown.keywords}></progress>
@@ -395,7 +583,7 @@
               <span>Experience &amp; Impact</span>
               <span>
                 {beforeScore.breakdown.experience}/20
-                {#if tailorResult}<strong> → {tailorResult.afterScore.breakdown.experience}/20</strong>{/if}
+                {#if liveAfterScore}<strong> → {liveAfterScore.breakdown.experience}/20</strong>{/if}
               </span>
             </div>
             <progress class="on-progress" max="20" value={activeScore.breakdown.experience}></progress>
@@ -405,7 +593,7 @@
               <span>ATS Readiness</span>
               <span>
                 {beforeScore.breakdown.ats}/10
-                {#if tailorResult}<strong> → {tailorResult.afterScore.breakdown.ats}/10</strong>{/if}
+                {#if liveAfterScore}<strong> → {liveAfterScore.breakdown.ats}/10</strong>{/if}
               </span>
             </div>
             <progress class="on-progress" max="10" value={activeScore.breakdown.ats}></progress>
@@ -514,7 +702,19 @@
 
         <div class="on-stack" style="gap:14px;margin-top:14px">
           <div>
-            <div style="font-size:12px;font-weight:600;margin-bottom:6px">Company Profile</div>
+            <div style="display:flex;align-items:center;gap:6px;font-size:12px;font-weight:600;margin-bottom:6px">
+              {#if jd?.companyLogoUrl}
+                <img
+                  src={jd.companyLogoUrl}
+                  alt={jd.company || "Company logo"}
+                  width="18"
+                  height="18"
+                  style="width:18px;height:18px;border-radius:4px;object-fit:contain;flex-shrink:0"
+                  onerror={(e) => (e.currentTarget.style.display = "none")}
+                />
+              {/if}
+              <span>Company Profile</span>
+            </div>
             {#if companyMeta.length}
               <div class="on-row" style="gap:6px;flex-wrap:wrap">
                 {#each companyMeta as item}
@@ -566,3 +766,61 @@
     {/if}
   </div>
 </div>
+
+<dialog
+  bind:this={headlineDialogEl}
+  class="on-dialog"
+  style="width:min(540px,92vw);max-width:92vw;padding:20px 24px 18px;box-sizing:border-box;overflow-x:hidden;outline:none"
+  aria-labelledby="tailor-headline-mink-title"
+  onclick={(e) => e.target === headlineDialogEl && closeHeadlineModal()}
+>
+  <form
+    onsubmit={(e) => { e.preventDefault(); submitHeadlineEnhance(); }}
+    style="display:flex;flex-direction:column;gap:16px;width:100%;box-sizing:border-box"
+  >
+    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding-bottom:14px;border-bottom:1px solid var(--on-border)">
+      <div style="display:flex;align-items:center;gap:12px;min-width:0">
+        <div style="width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--on-accent) 12%,transparent);color:var(--on-accent);flex-shrink:0">
+          <i class="on-icon on-icon-sparkles" style="--on-icon-size:18px" aria-hidden="true"></i>
+        </div>
+        <div style="min-width:0">
+          <h3 id="tailor-headline-mink-title" class="on-card-title" style="margin:0;font-size:16px">Enhance Target Headline</h3>
+          <p class="on-card-desc" style="margin:2px 0 0;font-size:12.5px">Tailor your headline to this job description with Mink.</p>
+        </div>
+      </div>
+      <button
+        type="button"
+        class="on-btn"
+        data-variant="ghost"
+        aria-label="Close modal"
+        style="width:32px;height:32px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;flex-shrink:0"
+        onclick={closeHeadlineModal}
+      ><i class="on-icon on-icon-x" style="--on-icon-size:16px" aria-hidden="true"></i></button>
+    </div>
+    <div class="on-field" style="display:flex;flex-direction:column;gap:8px;padding:4px 0">
+      <label class="on-label" for="tailor-headline-prompt" style="margin:0">Custom prompt (optional)</label>
+      <input
+        id="tailor-headline-prompt"
+        bind:this={headlineInputEl}
+        class="on-input"
+        style="height:40px;padding:0 12px"
+        bind:value={headlineCustomPrompt}
+        placeholder="e.g. emphasize Staff Engineer, distributed systems..."
+      />
+      <p class="on-card-desc" style="margin:2px 0 0;font-size:12px">Leave blank to tailor automatically from your profile and the JD.</p>
+      <label style="display:flex;align-items:center;gap:8px;margin-top:6px;font-size:13px;cursor:pointer;user-select:none">
+        <input type="checkbox" bind:checked={headlineCompleteRewrite} style="width:16px;height:16px;accent-color:var(--on-accent)" />
+        <span>Complete rewrite (ignore current headline)</span>
+      </label>
+    </div>
+    <div style="display:flex;justify-content:flex-end;align-items:center;gap:12px;padding-top:14px;border-top:1px solid var(--on-border)">
+      <button type="button" class="on-btn" data-variant="ghost" style="min-width:88px" onclick={closeHeadlineModal}>
+        Cancel
+      </button>
+      <button type="button" class="on-btn" data-variant="primary" style="min-width:140px" onclick={submitHeadlineEnhance}>
+        <i class="on-icon on-icon-sparkles" style="--on-icon-size:15px" aria-hidden="true"></i>
+        Enhance
+      </button>
+    </div>
+  </form>
+</dialog>

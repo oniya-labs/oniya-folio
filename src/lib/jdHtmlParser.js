@@ -169,3 +169,47 @@ export function extractJdFromHtml(html = "", sourceUrl = "") {
     url: sourceUrl,
   };
 }
+
+export function resolveOracleCloudJobApiUrl(targetUrl) {
+  try {
+    const parsed = new URL(String(targetUrl || "").trim());
+    if (!/\.oraclecloud\.com$/i.test(parsed.hostname)) return "";
+    const m = parsed.pathname.match(/\/hcmUI\/CandidateExperience\/[^/]+\/sites\/([^/]+)\/(?:job|requisitions\/preview)\/(\d+)/i);
+    if (!m) return "";
+    const site = encodeURIComponent(m[1]);
+    const id = encodeURIComponent(m[2]);
+    return `${parsed.origin}/hcmRestApi/resources/latest/recruitingCEJobRequisitionDetails?expand=all&onlyData=true&finder=ById;Id=%22${id}%22,siteNumber=${site}`;
+  } catch {
+    return "";
+  }
+}
+
+export function formatOracleCloudJobResponse(payload, sourceUrl = "") {
+  const item = Array.isArray(payload?.items) ? payload.items[0] : payload;
+  if (!item || typeof item !== "object") return { title: "", text: "", url: sourceUrl };
+  const title = stripHtmlToText(item.Title || "");
+  const location = stripHtmlToText(item.PrimaryLocation || "");
+  const workplace = stripHtmlToText(item.WorkplaceType || "");
+  const company = stripHtmlToText(item.OrganizationName || "");
+  const desc = stripHtmlToText(item.ExternalDescriptionStr || "");
+  const resps = stripHtmlToText(item.ExternalResponsibilitiesStr || "");
+  const quals = stripHtmlToText(item.ExternalQualificationsStr || "");
+  const corp = stripHtmlToText(item.CorporateDescriptionStr || "");
+
+  const parts = [
+    title,
+    company ? `Company: ${company}` : "",
+    location ? `Location: ${location}` : "",
+    workplace ? `Workplace Arrangement: ${workplace}` : "",
+    desc,
+    resps ? `Responsibilities:\n${resps}` : "",
+    quals ? `Qualifications:\n${quals}` : "",
+    corp ? `About Us:\n${corp}` : "",
+  ].filter(Boolean);
+
+  return {
+    title,
+    text: parts.join("\n\n").trim(),
+    url: sourceUrl,
+  };
+}

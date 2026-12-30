@@ -147,7 +147,7 @@
       const updated = { ...a, ...patch, updatedAt: now };
       if (patch.jdText !== undefined) {
         const parsed = parseJobDescription(patch.jdText, updated.jdUrl || "");
-        updated.title = updated.targetTitle?.trim() || parsed.title || "";
+        updated.title = parsed.title || updated.title || "";
         updated.company = parsed.company || updated.company || "";
         if (patch.jdText !== a.jdText) {
           updated.tailorResult = null;
@@ -156,11 +156,7 @@
       }
       if (patch.jdUrl !== undefined && patch.jdText === undefined) {
         const parsed = parseJobDescription(updated.jdText || "", updated.jdUrl || "");
-        updated.title = updated.targetTitle?.trim() || parsed.title || "";
-      }
-      if (patch.targetTitle !== undefined) {
-        const parsed = parseJobDescription(updated.jdText || "", updated.jdUrl || "");
-        updated.title = patch.targetTitle.trim() || parsed.title || "";
+        updated.title = parsed.title || updated.title || "";
       }
       return updated;
     });
@@ -179,7 +175,7 @@
       });
       updateActiveApp({
         tailorResult: result,
-        title: activeApp.targetTitle?.trim() || activeJd.title || activeApp.title,
+        title: activeJd.title || activeApp.title || activeApp.targetTitle?.trim(),
         company: activeJd.company || activeApp.company,
         status: activeApp.status === "Draft" ? "Tailored" : activeApp.status,
       });
@@ -271,11 +267,21 @@
             <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px">
               <div style="min-width:0;flex:1">
                 <div style="display:flex;align-items:center;gap:8px;flex-wrap:nowrap;min-width:0">
+                  {#if parsed.companyLogoUrl}
+                    <img
+                      src={parsed.companyLogoUrl}
+                      alt={app.company || parsed.company || "Company logo"}
+                      width="18"
+                      height="18"
+                      style="width:18px;height:18px;border-radius:4px;object-fit:contain;flex-shrink:0"
+                      onerror={(e) => (e.currentTarget.style.display = "none")}
+                    />
+                  {/if}
                   <strong
-                    title={app.targetTitle?.trim() || app.title || (parsed.rawText.trim() ? parsed.title : "") || "Untitled Application"}
+                    title={app.title || (parsed.rawText.trim() ? parsed.title : "") || app.targetTitle?.trim() || "Untitled Application"}
                     style="font-size:15px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"
                   >
-                    {app.targetTitle?.trim() || app.title || (parsed.rawText.trim() ? parsed.title : "") || "Untitled Application"}
+                    {app.title || (parsed.rawText.trim() ? parsed.title : "") || app.targetTitle?.trim() || "Untitled Application"}
                   </strong>
                   <span class="on-badge" style="flex-shrink:0">{app.status || "Draft"}</span>
                   {#if liveScore}
@@ -440,7 +446,7 @@
             ondblclick={startEditTitle}
             onkeydown={(e) => e.key === "Enter" && startEditTitle()}
           >
-            {activeApp.targetTitle?.trim() || activeApp.title || (activeJd?.rawText?.trim() ? activeJd.title : "") || "Untitled Application"}
+            {activeApp.title || (activeJd?.rawText?.trim() ? activeJd.title : "") || activeApp.targetTitle?.trim() || "Untitled Application"}
           </div>
         {/if}
         {#if activeApp.company || activeJd?.company}
@@ -467,6 +473,8 @@
         targetTitle={activeApp.targetTitle || ""}
         onTargetTitleChange={(val) => updateActiveApp({ targetTitle: val })}
         tailorResult={activeApp.tailorResult}
+        {profile}
+        {aiSettings}
         {isTailoring}
         onRunTailor={runTailorForActive}
         onOpenPreview={() => { appSubTab = "resume"; onNavigate?.(`/applications/${activeApp.id}/resume`); }}

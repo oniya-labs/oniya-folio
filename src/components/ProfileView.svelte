@@ -4,18 +4,23 @@
 </script>
 
 <script>
+  import { tick } from "svelte";
   import { oniyaDropzone } from "@oniya-labs/ui/svelte";
-  import { extractTextFromFile, parseResumeText } from "../lib/parser.js";
+  import { extractTextFromFile, formatSkillLabel, parseResumeText } from "../lib/parser.js";
   import { enhanceWithMink } from "../lib/minkAi.js";
 
   let { profile = $bindable(), onSaveProfile, aiSettings = { tierId: "mink-1.5b", backend: "gpu" } } = $props();
-  let newSkill = $state("");
-  let statusMsg = $state("");
   let rawDraft = $state("");
   let showPaste = $state(false);
 
+  function notifyStatus(msg, variant) {
+    if (!msg) return;
+    window.Oniya?.toast(msg, variant ? { variant } : 3000);
+  }
+
   let enhancingKey = $state("");
   let customInstruction = $state("");
+  let completeRewrite = $state(false);
   let enhancedMap = $state({ ...sessionEnhancedMap });
   let enhanceErrorKey = $state("");
   let enhanceErrorMsg = $state("");
@@ -32,13 +37,38 @@
     enhanceStatus = null;
   }
 
+  let pendingEnhance = $state(null);
+  let enhanceDialogEl = $state(null);
+  let enhanceInputEl = $state(null);
+
+  async function openEnhanceModal(key, sectionType, sectionData, applyResult) {
+    if (enhancingKey) return;
+    pendingEnhance = { key, sectionType, sectionData, applyResult };
+    if (!enhanceDialogEl?.open) enhanceDialogEl?.showModal();
+    await tick();
+    enhanceInputEl?.focus();
+  }
+
+  function closeEnhanceModal() {
+    if (enhanceDialogEl?.open) enhanceDialogEl.close();
+    pendingEnhance = null;
+  }
+
+  function submitEnhanceModal() {
+    const task = pendingEnhance;
+    closeEnhanceModal();
+    if (task) {
+      runEnhance(task.key, task.sectionType, task.sectionData, task.applyResult);
+    }
+  }
+
   async function runEnhance(key, sectionType, sectionData, applyResult) {
     if (enhancingKey) return;
     enhancingKey = key;
     enhanceErrorKey = "";
     enhanceErrorMsg = "";
     enhanceElapsed = 0;
-    enhanceStatus = { stage: "loading", label: `Preparing ${aiSettings?.tierId || "mink-1.5b"}...` };
+    enhanceStatus = { stage: "loading", label: "Preparing Mink S (0.5B)..." };
     enhanceCtrl = new AbortController();
     enhanceTimer = setInterval(() => { enhanceElapsed += 1; }, 1000);
     try {
@@ -49,6 +79,7 @@
         jd: null,
         experienceFormat: "bullets",
         customInstruction,
+        completeRewrite,
         tone: aiSettings?.tone || "executive",
         tierId: aiSettings?.tierId || "mink-1.5b",
         backendPref: aiSettings?.backend || "gpu",
@@ -101,14 +132,17 @@
   async function handleFiles(files) {
     const file = files?.[0];
     if (!file) return;
-    statusMsg = `Parsing ${file.name}...`;
+    notifyStatus(`Parsing ${file.name}...`);
     try {
       const txt = await extractTextFromFile(file);
       profile = parseResumeText(txt);
       onSaveProfile?.(profile);
-      statusMsg = `Populated profile from ${file.name} (${profile.skills.length} skills, ${profile.experience.length} roles, ${profile.education.length} education).`;
+      notifyStatus(
+        `Populated profile from ${file.name} (${profile.skills.length} skills, ${profile.experience.length} roles, ${profile.education.length} education).`,
+        "success"
+      );
     } catch (e) {
-      statusMsg = `Could not parse ${file.name}: ${e?.message || "unsupported format"}`;
+      notifyStatus(`Could not parse ${file.name}: ${e?.message || "unsupported format"}`, "danger");
     }
   }
 
@@ -117,17 +151,150 @@
     profile = parseResumeText(rawDraft);
     onSaveProfile?.(profile);
     showPaste = false;
-    statusMsg = `Populated profile from pasted resume (${profile.skills.length} skills, ${profile.experience.length} roles).`;
+    notifyStatus(
+      `Populated profile from pasted resume (${profile.skills.length} skills, ${profile.experience.length} roles).`,
+      "success"
+    );
   }
 
-  function addSkill() {
-    const s = newSkill.trim();
-    if (!s) return;
-    if (!profile.skills.includes(s)) {
-      profile = { ...profile, skills: [...profile.skills, s] };
+  const ADD_MODAL_META = {
+    skill: {
+      title: "Add Skill",
+      subtitle: "Add technical or domain skills to your Master Profile.",
+      icon: "on-icon-tag",
+      submitLabel: "Add Skill",
+      label: "Skill Name",
+      placeholder: "e.g. TypeScript, GraphQL, System Design",
+      hint: "Tip: Separate multiple skills with commas.",
+      field: "skills",
+    },
+    certification: {
+      title: "Add Certification",
+      subtitle: "Include licenses, cloud certifications, or credentials.",
+      icon: "on-icon-award",
+      submitLabel: "Add Certification",
+      label: "Certification Name",
+      placeholder: "e.g. AWS Solutions Architect, PMP",
+      hint: "Tip: Separate multiple certifications with commas.",
+      field: "certifications",
+    },
+    language: {
+      title: "Add Language",
+      subtitle: "List languages and optional proficiency levels.",
+      icon: "on-icon-globe",
+      submitLabel: "Add Language",
+      label: "Language",
+      placeholder: "e.g. English (Native), French (B2)",
+      hint: "Tip: Separate multiple languages with commas.",
+      field: "languages",
+    },
+    role: {
+      title: "Add Experience Role",
+      subtitle: "Add a work history entry to your Master Profile.",
+      icon: "on-icon-briefcase",
+      submitLabel: "Add Role",
+    },
+    education: {
+      title: "Add Education",
+      subtitle: "Add a degree, bootcamp, or academic program.",
+      icon: "on-icon-book-open",
+      submitLabel: "Add Education",
+    },
+    project: {
+      title: "Add Project",
+      subtitle: "Highlight a portfolio project or key initiative.",
+      icon: "on-icon-folder",
+      submitLabel: "Add Project",
+    },
+  };
+
+  let addModalKind = $state(null);
+  let addModalValue = $state("");
+  let draftRole = $state({ title: "", company: "", period: "", bullets: "" });
+  let draftEdu = $state({ degree: "", school: "", period: "" });
+  let draftProj = $state({ name: "", group: "Selected Projects", description: "" });
+  let addDialogEl = $state(null);
+  let addInputEl = $state(null);
+
+  async function openAddModal(kind) {
+    addModalKind = kind;
+    addModalValue = "";
+    draftRole = { title: "", company: "", period: "", bullets: "" };
+    draftEdu = { degree: "", school: "", period: "" };
+    draftProj = { name: "", group: "Selected Projects", description: "" };
+    addDialogEl?.showModal();
+    await tick();
+    addInputEl?.focus();
+  }
+
+  function closeAddModal() {
+    addDialogEl?.close();
+    addModalKind = null;
+    addModalValue = "";
+  }
+
+  function submitAddModal() {
+    if (!addModalKind) return;
+    if (addModalKind === "role") {
+      if (!draftRole.title.trim() && !draftRole.company.trim()) return;
+      const bullets = draftRole.bullets.split("\n").map((s) => s.trim()).filter(Boolean);
+      profile = {
+        ...profile,
+        experience: [
+          ...profile.experience,
+          { id: `exp-${Date.now()}`, title: draftRole.title.trim(), company: draftRole.company.trim(), period: draftRole.period.trim(), bullets },
+        ],
+      };
+      onSaveProfile?.(profile);
+      closeAddModal();
+      return;
+    }
+    if (addModalKind === "education") {
+      if (!draftEdu.degree.trim() && !draftEdu.school.trim()) return;
+      profile = {
+        ...profile,
+        education: [
+          ...profile.education,
+          { id: `edu-${Date.now()}`, degree: draftEdu.degree.trim(), school: draftEdu.school.trim(), period: draftEdu.period.trim() },
+        ],
+      };
+      onSaveProfile?.(profile);
+      closeAddModal();
+      return;
+    }
+    if (addModalKind === "project") {
+      if (!draftProj.name.trim() && !draftProj.description.trim()) return;
+      profile = {
+        ...profile,
+        projects: [
+          ...(profile.projects || []),
+          { id: `proj-${Date.now()}`, group: draftProj.group.trim() || "Selected Projects", name: draftProj.name.trim(), description: draftProj.description.trim() },
+        ],
+      };
+      onSaveProfile?.(profile);
+      closeAddModal();
+      return;
+    }
+    const meta = ADD_MODAL_META[addModalKind];
+    if (!meta?.field) return;
+    const entries = addModalValue
+      .split(",")
+      .map((s) => (addModalKind === "skill" ? formatSkillLabel(s) : s.trim()))
+      .filter(Boolean);
+    if (!entries.length) return;
+    const existing = profile[meta.field] || [];
+    const seen = new Set(existing.map((x) => x.toLowerCase()));
+    const added = entries.filter((x) => {
+      const k = x.toLowerCase();
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+    if (added.length) {
+      profile = { ...profile, [meta.field]: [...existing, ...added] };
       onSaveProfile?.(profile);
     }
-    newSkill = "";
+    closeAddModal();
   }
 
   function removeSkill(sk) {
@@ -135,29 +302,9 @@
     onSaveProfile?.(profile);
   }
 
-  function addExperience() {
-    profile = {
-      ...profile,
-      experience: [
-        ...profile.experience,
-        { id: `exp-${Date.now()}`, title: "", company: "", period: "", bullets: [] },
-      ],
-    };
-  }
-
   function removeExperience(id) {
     profile = { ...profile, experience: profile.experience.filter((e) => e.id !== id) };
     onSaveProfile?.(profile);
-  }
-
-  function addEducation() {
-    profile = {
-      ...profile,
-      education: [
-        ...profile.education,
-        { id: `edu-${Date.now()}`, degree: "", school: "", period: "" },
-      ],
-    };
   }
 
   function removeEducation(id) {
@@ -165,46 +312,14 @@
     onSaveProfile?.(profile);
   }
 
-  let newCert = $state("");
-  let newLang = $state("");
-
-  function addProject() {
-    profile = {
-      ...profile,
-      projects: [...(profile.projects || []), { id: `proj-${Date.now()}`, group: "Selected Projects", name: "", description: "" }],
-    };
-  }
-
   function removeProject(id) {
     profile = { ...profile, projects: (profile.projects || []).filter((p) => p.id !== id) };
     onSaveProfile?.(profile);
   }
 
-  function addCertification() {
-    const val = newCert.trim();
-    if (!val) return;
-    const list = profile.certifications || [];
-    if (!list.includes(val)) {
-      profile = { ...profile, certifications: [...list, val] };
-      onSaveProfile?.(profile);
-    }
-    newCert = "";
-  }
-
   function removeCertification(cert) {
     profile = { ...profile, certifications: (profile.certifications || []).filter((c) => c !== cert) };
     onSaveProfile?.(profile);
-  }
-
-  function addLanguage() {
-    const val = newLang.trim();
-    if (!val) return;
-    const list = profile.languages || [];
-    if (!list.includes(val)) {
-      profile = { ...profile, languages: [...list, val] };
-      onSaveProfile?.(profile);
-    }
-    newLang = "";
   }
 
   function removeLanguage(lang) {
@@ -227,7 +342,7 @@
           <i class="on-icon on-icon-file-text" style="--on-icon-size:14px" aria-hidden="true"></i>
           {showPaste ? "Hide Paste" : "Paste Resume Text"}
         </button>
-        <button class="on-btn" data-variant="primary" data-size="sm" type="button" onclick={() => { onSaveProfile?.(profile); statusMsg = "Master profile saved locally."; }}>
+        <button class="on-btn" data-variant="primary" data-size="sm" type="button" onclick={() => { onSaveProfile?.(profile); notifyStatus("Master profile saved locally.", "success"); }}>
           <i class="on-icon on-icon-check" style="--on-icon-size:14px" aria-hidden="true"></i>
           Save Profile
         </button>
@@ -266,10 +381,6 @@
         </div>
       </div>
     {/if}
-
-    {#if statusMsg}
-      <div class="on-banner" style="margin-top:12px;font-size:12.5px">{statusMsg}</div>
-    {/if}
   </div>
 
   <div class="on-card">
@@ -281,7 +392,31 @@
       </div>
       <div class="on-field">
         <label class="on-label" for="p-head">Headline / Current Role</label>
-        <input id="p-head" class="on-input" bind:value={profile.headline} placeholder="e.g. Senior Full-Stack Engineer" />
+        <div style="position:relative;display:flex;align-items:center">
+          <input
+            id="p-head"
+            class={["on-input", enhancingKey === "headline" && "mink-field-active"]}
+            style="width:100%;padding-right:38px"
+            bind:value={profile.headline}
+            placeholder="e.g. Senior Full-Stack Engineer"
+          />
+          <button
+            type="button"
+            class="on-btn"
+            data-variant="ghost"
+            data-size="sm"
+            title="Enhance Headline with Mink"
+            aria-label="Enhance Headline with Mink"
+            disabled={Boolean(enhancingKey)}
+            style="position:absolute;right:4px;width:28px;height:28px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:var(--on-accent)"
+            onclick={() =>
+              openEnhanceModal("headline", "headline", { headline: profile.headline }, (text) => {
+                profile = { ...profile, headline: text };
+              })}
+          >
+            <i class="on-icon on-icon-sparkles" style="--on-icon-size:14px" aria-hidden="true"></i>
+          </button>
+        </div>
       </div>
       <div class="on-field">
         <label class="on-label" for="p-email">Email</label>
@@ -293,44 +428,39 @@
       </div>
     </div>
     <div class="on-field" style="margin-top:12px">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
         <label class="on-label" for="p-sum" style="margin:0">Summary</label>
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-          <input
-            type="text"
-            class="on-input"
-            style="width:260px;height:28px;font-size:12px"
-            bind:value={customInstruction}
-            placeholder="Custom prompt (e.g. add Rust, leadership)..."
-            title="Optional instruction appended to Mink prompts"
-          />
-          {#if enhancedMap["summary"]}
-            <span class="on-badge" style="font-size:11px;color:var(--on-success,#15803d);border-color:color-mix(in srgb, var(--on-success,#15803d) 30%, var(--on-border))">Updated ✓</span>
-          {/if}
-          <button
-            type="button"
-            class="on-btn"
-            data-variant="ghost"
-            data-size="sm"
-            disabled={Boolean(enhancingKey) || !(profile.summary || "").trim()}
-            onclick={() =>
-              runEnhance("summary", "summary", { summary: profile.summary, masterSummary: profile.summary }, (text) => {
-                profile = { ...profile, summary: text };
-              })}
-          >
-            <i class="on-icon on-icon-sparkles" style="--on-icon-size:13px" aria-hidden="true"></i>
-            {enhancingKey === "summary" ? "Enhancing..." : "Enhance with Mink"}
-          </button>
-        </div>
+        {#if enhancedMap["summary"]}
+          <span class="on-badge" style="font-size:11px;display:inline-flex;align-items:center;gap:4px;color:var(--on-success,#15803d);border-color:color-mix(in srgb, var(--on-success,#15803d) 30%, var(--on-border))">Updated <i class="on-icon on-icon-check" style="--on-icon-size:12px" aria-hidden="true"></i></span>
+        {/if}
       </div>
-      <textarea
-        id="p-sum"
-        class={["on-textarea", "mink-autogrow", enhancingKey === "summary" && "mink-field-active"]}
-        rows="4"
-        use:autoGrow={profile.summary}
-        bind:value={profile.summary}
-        placeholder="Brief overview of your experience and strengths..."
-      ></textarea>
+      <div style="position:relative">
+        <textarea
+          id="p-sum"
+          class={["on-textarea", "mink-autogrow", enhancingKey === "summary" && "mink-field-active"]}
+          style="width:100%;padding-right:44px"
+          rows="4"
+          use:autoGrow={profile.summary}
+          bind:value={profile.summary}
+          placeholder="Brief overview of your experience and strengths..."
+        ></textarea>
+        <button
+          type="button"
+          class="on-btn"
+          data-variant="ghost"
+          data-size="sm"
+          title={enhancingKey === "summary" ? "Enhancing..." : "Enhance Summary with Mink"}
+          aria-label="Enhance Summary with Mink"
+          disabled={Boolean(enhancingKey)}
+          style="position:absolute;right:14px;top:6px;width:28px;height:28px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:var(--on-accent)"
+          onclick={() =>
+            openEnhanceModal("summary", "summary", { summary: profile.summary, masterSummary: profile.summary }, (text) => {
+              profile = { ...profile, summary: text };
+            })}
+        >
+          <i class="on-icon on-icon-sparkles" style="--on-icon-size:14px" aria-hidden="true"></i>
+        </button>
+      </div>
       {#if enhanceErrorKey === "summary" && enhanceErrorMsg}
         <p style="margin:6px 0 0;font-size:12px;color:var(--on-danger,#dc2626)">{enhanceErrorMsg}</p>
       {/if}
@@ -340,31 +470,22 @@
   <div class="on-card">
     <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px">
       <h3 class="on-card-title">Skills ({profile.skills.length})</h3>
-      <div class="on-row">
-        <input
-          class="on-input"
-          style="width:220px;height:32px"
-          placeholder="Add skill..."
-          bind:value={newSkill}
-          onkeydown={(e) => e.key === "Enter" && (e.preventDefault(), addSkill())}
-        />
-        <button class="on-btn" data-variant="ghost" data-size="sm" type="button" onclick={addSkill}>
-          <i class="on-icon on-icon-plus" style="--on-icon-size:14px" aria-hidden="true"></i>
-          Add
-        </button>
-      </div>
+      <button class="on-btn" data-variant="ghost" data-size="sm" type="button" onclick={() => openAddModal("skill")}>
+        <i class="on-icon on-icon-plus" style="--on-icon-size:14px" aria-hidden="true"></i>
+        Add Skill
+      </button>
     </div>
     {#if profile.skills.length}
       <div class="on-row">
         {#each profile.skills as sk}
           <span class="on-badge">
-            {sk}
+            {formatSkillLabel(sk)}
             <button
               type="button"
               aria-label={`Remove ${sk}`}
-              style="border:0;background:transparent;color:inherit;cursor:pointer;padding:0;line-height:1"
+              style="border:0;background:transparent;color:inherit;cursor:pointer;padding:0;line-height:1;display:inline-flex;align-items:center"
               onclick={() => removeSkill(sk)}
-            >×</button>
+            ><i class="on-icon on-icon-x" style="--on-icon-size:12px" aria-hidden="true"></i></button>
           </span>
         {/each}
       </div>
@@ -376,7 +497,7 @@
   <div class="on-card">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
       <h3 class="on-card-title">Experience ({profile.experience.length})</h3>
-      <button class="on-btn" data-variant="ghost" data-size="sm" type="button" onclick={addExperience}>
+      <button class="on-btn" data-variant="ghost" data-size="sm" type="button" onclick={() => openAddModal("role")}>
         <i class="on-icon on-icon-plus" style="--on-icon-size:14px" aria-hidden="true"></i>
         Add Role
       </button>
@@ -395,51 +516,54 @@
               </button>
             </div>
             <div class="on-field" style="margin-top:8px">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px">
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
                 <label class="on-label" for={`exp-b-${idx}`} style="margin:0">Bullets (one per line)</label>
-                <div style="display:flex;align-items:center;gap:8px">
-                  {#if enhancedMap[`exp-${job.id}`]}
-                    <span class="on-badge" style="font-size:11px;color:var(--on-success,#15803d);border-color:color-mix(in srgb, var(--on-success,#15803d) 30%, var(--on-border))">Updated ✓</span>
-                  {/if}
-                  <button
-                    type="button"
-                    class="on-btn"
-                    data-variant="ghost"
-                    data-size="sm"
-                    disabled={Boolean(enhancingKey) || !(job.bullets || []).length}
-                    onclick={() =>
-                      runEnhance(
-                        `exp-${job.id}`,
-                        "exp",
-                        { title: job.title, company: job.company, bullets: job.bullets },
-                        (text) => {
-                          const rawLines = Array.isArray(text) ? text : String(text || "").split("\n");
-                          const nextBullets = rawLines
-                            .map((s) => String(s).replace(/^[-•*]\s*/, "").trim())
-                            .filter(Boolean);
-                          if (nextBullets.length) {
-                            profile = {
-                              ...profile,
-                              experience: profile.experience.map((item, i) =>
-                                i === idx ? { ...item, bullets: nextBullets } : item
-                              ),
-                            };
-                          }
-                        }
-                      )}
-                  >
-                    <i class="on-icon on-icon-sparkles" style="--on-icon-size:13px" aria-hidden="true"></i>
-                    {enhancingKey === `exp-${job.id}` ? "Enhancing..." : "Enhance with Mink"}
-                  </button>
-                </div>
+                {#if enhancedMap[`exp-${job.id}`]}
+                  <span class="on-badge" style="font-size:11px;display:inline-flex;align-items:center;gap:4px;color:var(--on-success,#15803d);border-color:color-mix(in srgb, var(--on-success,#15803d) 30%, var(--on-border))">Updated <i class="on-icon on-icon-check" style="--on-icon-size:12px" aria-hidden="true"></i></span>
+                {/if}
               </div>
-              <textarea
-                id={`exp-b-${idx}`}
-                class={["on-textarea", enhancingKey === `exp-${job.id}` && "mink-field-active"]}
-                rows="3"
-                value={job.bullets.join("\n")}
-                oninput={(e) => (job.bullets = e.currentTarget.value.split("\n").map((s) => s.trim()).filter(Boolean))}
-              ></textarea>
+              <div style="position:relative">
+                <textarea
+                  id={`exp-b-${idx}`}
+                  class={["on-textarea", enhancingKey === `exp-${job.id}` && "mink-field-active"]}
+                  style="width:100%;padding-right:44px"
+                  rows="3"
+                  value={job.bullets.join("\n")}
+                  oninput={(e) => (job.bullets = e.currentTarget.value.split("\n").map((s) => s.trim()).filter(Boolean))}
+                ></textarea>
+                <button
+                  type="button"
+                  class="on-btn"
+                  data-variant="ghost"
+                  data-size="sm"
+                  title={enhancingKey === `exp-${job.id}` ? "Enhancing..." : "Enhance Bullets with Mink"}
+                  aria-label="Enhance Bullets with Mink"
+                  disabled={Boolean(enhancingKey) || !(job.bullets || []).length}
+                  style="position:absolute;right:14px;top:6px;width:28px;height:28px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:var(--on-accent)"
+                  onclick={() =>
+                    openEnhanceModal(
+                      `exp-${job.id}`,
+                      "exp",
+                      { title: job.title, company: job.company, bullets: job.bullets },
+                      (text) => {
+                        const rawLines = Array.isArray(text) ? text : String(text || "").split("\n");
+                        const nextBullets = rawLines
+                          .map((s) => String(s).replace(/^[-•*]\s*/, "").trim())
+                          .filter(Boolean);
+                        if (nextBullets.length) {
+                          profile = {
+                            ...profile,
+                            experience: profile.experience.map((item, i) =>
+                              i === idx ? { ...item, bullets: nextBullets } : item
+                            ),
+                          };
+                        }
+                      }
+                    )}
+                >
+                  <i class="on-icon on-icon-sparkles" style="--on-icon-size:14px" aria-hidden="true"></i>
+                </button>
+              </div>
               {#if enhanceErrorKey === `exp-${job.id}` && enhanceErrorMsg}
                 <p style="margin:6px 0 0;font-size:12px;color:var(--on-danger,#dc2626)">{enhanceErrorMsg}</p>
               {/if}
@@ -455,7 +579,7 @@
   <div class="on-card">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
       <h3 class="on-card-title">Education ({profile.education.length})</h3>
-      <button class="on-btn" data-variant="ghost" data-size="sm" type="button" onclick={addEducation}>
+      <button class="on-btn" data-variant="ghost" data-size="sm" type="button" onclick={() => openAddModal("education")}>
         <i class="on-icon on-icon-plus" style="--on-icon-size:14px" aria-hidden="true"></i>
         Add Education
       </button>
@@ -482,7 +606,7 @@
   <div class="on-card">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
       <h3 class="on-card-title">Portfolio &amp; Selected Projects ({(profile.projects || []).length})</h3>
-      <button class="on-btn" data-variant="ghost" data-size="sm" type="button" onclick={addProject}>
+      <button class="on-btn" data-variant="ghost" data-size="sm" type="button" onclick={() => openAddModal("project")}>
         <i class="on-icon on-icon-plus" style="--on-icon-size:14px" aria-hidden="true"></i>
         Add Project
       </button>
@@ -506,45 +630,48 @@
               </button>
             </div>
             <div class="on-field" style="margin-top:8px">
-              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px">
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
                 <label class="on-label" for={`proj-d-${idx}`} style="margin:0">Description</label>
-                <div style="display:flex;align-items:center;gap:8px">
-                  {#if enhancedMap[`proj-${proj.id}`]}
-                    <span class="on-badge" style="font-size:11px;color:var(--on-success,#15803d);border-color:color-mix(in srgb, var(--on-success,#15803d) 30%, var(--on-border))">Updated ✓</span>
-                  {/if}
-                  <button
-                    type="button"
-                    class="on-btn"
-                    data-variant="ghost"
-                    data-size="sm"
-                    disabled={Boolean(enhancingKey) || !(proj.description || "").trim()}
-                    onclick={() =>
-                      runEnhance(
-                        `proj-${proj.id}`,
-                        "proj",
-                        { name: proj.name, description: proj.description },
-                        (text) => {
-                          profile = {
-                            ...profile,
-                            projects: (profile.projects || []).map((item, i) =>
-                              i === idx ? { ...item, description: text } : item
-                            ),
-                          };
-                        }
-                      )}
-                  >
-                    <i class="on-icon on-icon-sparkles" style="--on-icon-size:13px" aria-hidden="true"></i>
-                    {enhancingKey === `proj-${proj.id}` ? "Enhancing..." : "Enhance with Mink"}
-                  </button>
-                </div>
+                {#if enhancedMap[`proj-${proj.id}`]}
+                  <span class="on-badge" style="font-size:11px;display:inline-flex;align-items:center;gap:4px;color:var(--on-success,#15803d);border-color:color-mix(in srgb, var(--on-success,#15803d) 30%, var(--on-border))">Updated <i class="on-icon on-icon-check" style="--on-icon-size:12px" aria-hidden="true"></i></span>
+                {/if}
               </div>
-              <textarea
-                id={`proj-d-${idx}`}
-                class={["on-textarea", enhancingKey === `proj-${proj.id}` && "mink-field-active"]}
-                rows="2"
-                bind:value={proj.description}
-                placeholder="Architecture, impact, stack, or link..."
-              ></textarea>
+              <div style="position:relative">
+                <textarea
+                  id={`proj-d-${idx}`}
+                  class={["on-textarea", enhancingKey === `proj-${proj.id}` && "mink-field-active"]}
+                  style="width:100%;padding-right:44px"
+                  rows="2"
+                  bind:value={proj.description}
+                  placeholder="Architecture, impact, stack, or link..."
+                ></textarea>
+                <button
+                  type="button"
+                  class="on-btn"
+                  data-variant="ghost"
+                  data-size="sm"
+                  title={enhancingKey === `proj-${proj.id}` ? "Enhancing..." : "Enhance Project with Mink"}
+                  aria-label="Enhance Project with Mink"
+                  disabled={Boolean(enhancingKey) || !(proj.description || "").trim()}
+                  style="position:absolute;right:14px;top:6px;width:28px;height:28px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:var(--on-accent)"
+                  onclick={() =>
+                    openEnhanceModal(
+                      `proj-${proj.id}`,
+                      "proj",
+                      { name: proj.name, description: proj.description },
+                      (text) => {
+                        profile = {
+                          ...profile,
+                          projects: (profile.projects || []).map((item, i) =>
+                            i === idx ? { ...item, description: text } : item
+                          ),
+                        };
+                      }
+                    )}
+                >
+                  <i class="on-icon on-icon-sparkles" style="--on-icon-size:14px" aria-hidden="true"></i>
+                </button>
+              </div>
               {#if enhanceErrorKey === `proj-${proj.id}` && enhanceErrorMsg}
                 <p style="margin:6px 0 0;font-size:12px;color:var(--on-danger,#dc2626)">{enhanceErrorMsg}</p>
               {/if}
@@ -561,19 +688,10 @@
     <div class="on-card">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap">
         <h3 class="on-card-title">Certifications ({(profile.certifications || []).length})</h3>
-        <div style="display:flex;gap:6px">
-          <input
-            class="on-input"
-            style="width:180px;height:32px"
-            placeholder="Add certification..."
-            bind:value={newCert}
-            onkeydown={(e) => e.key === "Enter" && (e.preventDefault(), addCertification())}
-          />
-          <button class="on-btn" data-variant="ghost" data-size="sm" type="button" onclick={addCertification}>
-            <i class="on-icon on-icon-plus" style="--on-icon-size:14px" aria-hidden="true"></i>
-            Add
-          </button>
-        </div>
+        <button class="on-btn" data-variant="ghost" data-size="sm" type="button" onclick={() => openAddModal("certification")}>
+          <i class="on-icon on-icon-plus" style="--on-icon-size:14px" aria-hidden="true"></i>
+          Add Certification
+        </button>
       </div>
       {#if profile.certifications?.length}
         <div class="on-row">
@@ -583,9 +701,9 @@
               <button
                 type="button"
                 aria-label={`Remove ${cert}`}
-                style="border:0;background:transparent;color:inherit;cursor:pointer;padding:0;line-height:1"
+                style="border:0;background:transparent;color:inherit;cursor:pointer;padding:0;line-height:1;display:inline-flex;align-items:center"
                 onclick={() => removeCertification(cert)}
-              >×</button>
+              ><i class="on-icon on-icon-x" style="--on-icon-size:12px" aria-hidden="true"></i></button>
             </span>
           {/each}
         </div>
@@ -597,19 +715,10 @@
     <div class="on-card">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap">
         <h3 class="on-card-title">Languages ({(profile.languages || []).length})</h3>
-        <div style="display:flex;gap:6px">
-          <input
-            class="on-input"
-            style="width:180px;height:32px"
-            placeholder="Add language..."
-            bind:value={newLang}
-            onkeydown={(e) => e.key === "Enter" && (e.preventDefault(), addLanguage())}
-          />
-          <button class="on-btn" data-variant="ghost" data-size="sm" type="button" onclick={addLanguage}>
-            <i class="on-icon on-icon-plus" style="--on-icon-size:14px" aria-hidden="true"></i>
-            Add
-          </button>
-        </div>
+        <button class="on-btn" data-variant="ghost" data-size="sm" type="button" onclick={() => openAddModal("language")}>
+          <i class="on-icon on-icon-plus" style="--on-icon-size:14px" aria-hidden="true"></i>
+          Add Language
+        </button>
       </div>
       {#if profile.languages?.length}
         <div class="on-row">
@@ -619,9 +728,9 @@
               <button
                 type="button"
                 aria-label={`Remove ${lang}`}
-                style="border:0;background:transparent;color:inherit;cursor:pointer;padding:0;line-height:1"
+                style="border:0;background:transparent;color:inherit;cursor:pointer;padding:0;line-height:1;display:inline-flex;align-items:center"
                 onclick={() => removeLanguage(lang)}
-              >×</button>
+              ><i class="on-icon on-icon-x" style="--on-icon-size:12px" aria-hidden="true"></i></button>
             </span>
           {/each}
         </div>
@@ -639,8 +748,8 @@
       <i class="on-icon on-icon-sparkles" style="--on-icon-size:14px;color:var(--on-accent)" aria-hidden="true"></i>
       <span style="font-size:12.5px;font-weight:500;color:var(--on-fg)">
         {enhanceStatus?.stage === "generating" && !enhanceStatus?.preview
-          ? `Mink 1.5B · Thinking... (${enhanceElapsed}s)`
-          : enhanceStatus?.label || `Mink 1.5B · Thinking... (${enhanceElapsed}s)`}
+          ? `Mink S (0.5B) · Thinking... (${enhanceElapsed}s)`
+          : enhanceStatus?.label || `Mink S (0.5B) · Thinking... (${enhanceElapsed}s)`}
       </span>
       <button
         type="button"
@@ -658,3 +767,184 @@
     {/if}
   </div>
 {/if}
+
+<dialog
+  bind:this={addDialogEl}
+  class="on-dialog"
+  style="width:min(540px,92vw);max-width:92vw;padding:20px 24px 18px;box-sizing:border-box;overflow-x:hidden;outline:none"
+  aria-labelledby="add-profile-item-title"
+  onclose={() => { addModalKind = null; addModalValue = ""; }}
+  onclick={(e) => e.target === addDialogEl && closeAddModal()}
+>
+  {#if addModalKind && ADD_MODAL_META[addModalKind]}
+    <form
+      onsubmit={(e) => { e.preventDefault(); submitAddModal(); }}
+      style="display:flex;flex-direction:column;gap:16px;width:100%;box-sizing:border-box"
+    >
+      <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding-bottom:14px;border-bottom:1px solid var(--on-border)">
+        <div style="display:flex;align-items:center;gap:12px;min-width:0">
+          <div style="width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--on-accent) 12%,transparent);color:var(--on-accent);flex-shrink:0">
+            <i class={`on-icon ${ADD_MODAL_META[addModalKind].icon}`} style="--on-icon-size:18px" aria-hidden="true"></i>
+          </div>
+          <div style="min-width:0">
+            <h3 id="add-profile-item-title" class="on-card-title" style="margin:0;font-size:16px">{ADD_MODAL_META[addModalKind].title}</h3>
+            <p class="on-card-desc" style="margin:2px 0 0;font-size:12.5px">{ADD_MODAL_META[addModalKind].subtitle}</p>
+          </div>
+        </div>
+        <button
+          type="button"
+          class="on-btn"
+          data-variant="ghost"
+          aria-label="Close modal"
+          style="width:32px;height:32px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;flex-shrink:0"
+          onclick={closeAddModal}
+        ><i class="on-icon on-icon-x" style="--on-icon-size:16px" aria-hidden="true"></i></button>
+      </div>
+
+      {#if addModalKind === "role"}
+        <div class="on-field">
+          <label class="on-label" for="add-role-title">Job Title</label>
+          <input id="add-role-title" bind:this={addInputEl} class="on-input" bind:value={draftRole.title} placeholder="e.g. Staff Software Engineer" />
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 150px;gap:10px">
+          <div class="on-field">
+            <label class="on-label" for="add-role-company">Company</label>
+            <input id="add-role-company" class="on-input" bind:value={draftRole.company} placeholder="Company name" />
+          </div>
+          <div class="on-field">
+            <label class="on-label" for="add-role-period">Period</label>
+            <input id="add-role-period" class="on-input" bind:value={draftRole.period} placeholder="2022 – Present" />
+          </div>
+        </div>
+        <div class="on-field">
+          <label class="on-label" for="add-role-bullets">Bullets (one per line)</label>
+          <textarea id="add-role-bullets" class="on-textarea" rows="4" bind:value={draftRole.bullets} placeholder="Led architecture for..."></textarea>
+        </div>
+      {:else if addModalKind === "education"}
+        <div class="on-field">
+          <label class="on-label" for="add-edu-degree">Degree / Program</label>
+          <input id="add-edu-degree" bind:this={addInputEl} class="on-input" bind:value={draftEdu.degree} placeholder="e.g. B.S. in Computer Science" />
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 120px;gap:10px">
+          <div class="on-field">
+            <label class="on-label" for="add-edu-school">School</label>
+            <input id="add-edu-school" class="on-input" bind:value={draftEdu.school} placeholder="University / School" />
+          </div>
+          <div class="on-field">
+            <label class="on-label" for="add-edu-period">Year</label>
+            <input id="add-edu-period" class="on-input" bind:value={draftEdu.period} placeholder="2021" />
+          </div>
+        </div>
+      {:else if addModalKind === "project"}
+        <div style="display:grid;grid-template-columns:1fr 160px;gap:10px">
+          <div class="on-field">
+            <label class="on-label" for="add-proj-name">Project Name</label>
+            <input id="add-proj-name" bind:this={addInputEl} class="on-input" bind:value={draftProj.name} placeholder="Project or portfolio title" />
+          </div>
+          <div class="on-field">
+            <label class="on-label" for="add-proj-group">Section / Group</label>
+            <input id="add-proj-group" class="on-input" bind:value={draftProj.group} placeholder="Selected Projects" />
+          </div>
+        </div>
+        <div class="on-field">
+          <label class="on-label" for="add-proj-desc">Description</label>
+          <textarea id="add-proj-desc" class="on-textarea" rows="3" bind:value={draftProj.description} placeholder="What you built and its impact..."></textarea>
+        </div>
+      {:else}
+        <div class="on-field" style="display:flex;flex-direction:column;gap:8px;padding:4px 0">
+          <label class="on-label" for="add-profile-item-input" style="margin:0">{ADD_MODAL_META[addModalKind].label}</label>
+          <input
+            id="add-profile-item-input"
+            bind:this={addInputEl}
+            class="on-input"
+            style="height:40px;padding:0 12px"
+            placeholder={ADD_MODAL_META[addModalKind].placeholder}
+            bind:value={addModalValue}
+          />
+          <p class="on-card-desc" style="margin:2px 0 0;font-size:12px">{ADD_MODAL_META[addModalKind].hint}</p>
+        </div>
+      {/if}
+
+      <div style="display:flex;justify-content:flex-end;align-items:center;gap:12px;padding-top:14px;border-top:1px solid var(--on-border)">
+        <button type="button" class="on-btn" data-variant="ghost" style="min-width:88px" onclick={closeAddModal}>
+          Cancel
+        </button>
+        <button
+          type="submit"
+          class="on-btn"
+          data-variant="primary"
+          style="min-width:120px"
+          disabled={addModalKind === "role"
+            ? (!draftRole.title.trim() && !draftRole.company.trim())
+            : addModalKind === "education"
+              ? (!draftEdu.degree.trim() && !draftEdu.school.trim())
+              : addModalKind === "project"
+                ? (!draftProj.name.trim() && !draftProj.description.trim())
+                : !addModalValue.trim()}
+        >
+          <i class="on-icon on-icon-plus" style="--on-icon-size:15px" aria-hidden="true"></i>
+          {ADD_MODAL_META[addModalKind].submitLabel}
+        </button>
+      </div>
+    </form>
+  {/if}
+</dialog>
+
+<dialog
+  bind:this={enhanceDialogEl}
+  class="on-dialog"
+  style="width:min(540px,92vw);max-width:92vw;padding:20px 24px 18px;box-sizing:border-box;overflow-x:hidden;outline:none"
+  aria-labelledby="enhance-mink-title"
+  onclose={() => (pendingEnhance = null)}
+  onclick={(e) => e.target === enhanceDialogEl && closeEnhanceModal()}
+>
+  <form
+    onsubmit={(e) => { e.preventDefault(); submitEnhanceModal(); }}
+    style="display:flex;flex-direction:column;gap:16px;width:100%;box-sizing:border-box"
+  >
+    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:14px;padding-bottom:14px;border-bottom:1px solid var(--on-border)">
+      <div style="display:flex;align-items:center;gap:12px;min-width:0">
+        <div style="width:36px;height:36px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--on-accent) 12%,transparent);color:var(--on-accent);flex-shrink:0">
+          <i class="on-icon on-icon-sparkles" style="--on-icon-size:18px" aria-hidden="true"></i>
+        </div>
+        <div style="min-width:0">
+          <h3 id="enhance-mink-title" class="on-card-title" style="margin:0;font-size:16px">Enhance with Mink</h3>
+          <p class="on-card-desc" style="margin:2px 0 0;font-size:12.5px">Optionally guide Mink with a custom instruction.</p>
+        </div>
+      </div>
+      <button
+        type="button"
+        class="on-btn"
+        data-variant="ghost"
+        aria-label="Close modal"
+        style="width:32px;height:32px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;flex-shrink:0"
+        onclick={closeEnhanceModal}
+      ><i class="on-icon on-icon-x" style="--on-icon-size:16px" aria-hidden="true"></i></button>
+    </div>
+    <div class="on-field" style="display:flex;flex-direction:column;gap:8px;padding:4px 0">
+      <label class="on-label" for="enhance-custom-prompt" style="margin:0">Custom prompt (optional)</label>
+      <input
+        id="enhance-custom-prompt"
+        bind:this={enhanceInputEl}
+        class="on-input"
+        style="height:40px;padding:0 12px"
+        bind:value={customInstruction}
+        placeholder="e.g. add Rust, leadership, quantify impact..."
+      />
+      <p class="on-card-desc" style="margin:2px 0 0;font-size:12px">Leave blank to enhance with default executive polish.</p>
+      <label style="display:flex;align-items:center;gap:8px;margin-top:6px;font-size:13px;cursor:pointer;user-select:none">
+        <input type="checkbox" bind:checked={completeRewrite} style="width:16px;height:16px;accent-color:var(--on-accent)" />
+        <span>Complete rewrite (ignore current text in this field)</span>
+      </label>
+    </div>
+    <div style="display:flex;justify-content:flex-end;align-items:center;gap:12px;padding-top:14px;border-top:1px solid var(--on-border)">
+      <button type="button" class="on-btn" data-variant="ghost" style="min-width:88px" onclick={closeEnhanceModal}>
+        Cancel
+      </button>
+      <button type="button" class="on-btn" data-variant="primary" style="min-width:140px" onclick={submitEnhanceModal}>
+        <i class="on-icon on-icon-sparkles" style="--on-icon-size:15px" aria-hidden="true"></i>
+        Enhance
+      </button>
+    </div>
+  </form>
+</dialog>

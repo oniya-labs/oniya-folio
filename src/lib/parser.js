@@ -215,6 +215,25 @@ function parseProjectLines(lines) {
   return items;
 }
 
+export function formatSkillLabel(raw) {
+  const s = String(raw || "").replace(/^[^a-zA-Z0-9]+|[^a-zA-Z0-9+#.]+$/g, "").trim();
+  if (!s) return "";
+  const entry = findSkillEntry(s);
+  if (entry?.name) return entry.name;
+  // Title-case words that are all-lowercase while preserving acronyms/mixed-case (PWA, Node.js, OpenAI)
+  return s
+    .split(/\s+/)
+    .map((w, idx) => {
+      if (/[A-Z]/.test(w)) return w;
+      if (/^(cms|api|ui|ux|qa|ci|cd|ml|ai|db|sql|aws|gcp|sdk|cli|seo|crm|erp|b2b|b2c|saas|llm|pwa|mcp|ssr)$/i.test(w)) {
+        return w.toUpperCase();
+      }
+      if (idx > 0 && /^(and|or|of|the|in|for|with|to)$/i.test(w)) return w.toLowerCase();
+      return w.charAt(0).toUpperCase() + w.slice(1);
+    })
+    .join(" ");
+}
+
 export function parseResumeText(rawText) {
   const text = String(rawText || "").replace(/\r\n/g, "\n");
   // If JSON profile dropped, accept directly
@@ -271,11 +290,18 @@ export function parseResumeText(rawText) {
   const explicitSkills = mergedSkillLines
     .join(", ")
     .split(/[,|•;/]+/)
-    .map((s) => s.replace(/^[^a-zA-Z0-9]+|[^a-zA-Z0-9+#.]+$/g, "").trim())
-    .map((s) => findSkillEntry(s)?.name || s)
+    .map(formatSkillLabel)
     .filter((s) => s.length >= 2 && s.length <= 40 && !/^(skills|technical|tools|languages|frameworks|systems|practice|apps|etc)$/i.test(s));
   const detectedSkills = extractSkillsFromText(text);
-  const skills = Array.from(new Set([...explicitSkills, ...detectedSkills]));
+  const seenSkills = new Set();
+  const skills = [];
+  for (const sk of [...explicitSkills, ...detectedSkills]) {
+    const k = sk.toLowerCase();
+    if (!seenSkills.has(k)) {
+      seenSkills.add(k);
+      skills.push(sk);
+    }
+  }
 
   const certifications = sections.certifications
     .map((c) => c.replace(/^[-•*▪◦]\s+/, "").trim())
@@ -340,11 +366,54 @@ export function normalizeProfile(p = {}) {
   };
 }
 
-export function extractTopKeywords(text, limit = 18) {
+const KEYWORD_NOISE = new Set([
+  "believe", "support", "supportive", "learning", "problems", "problem", "customers", "customer",
+  "interview", "interviews", "talent", "mins", "min", "package", "compensation", "salary",
+  "salaries", "midpoint", "minimum", "maximum", "annual", "stipends", "benefits", "holiday",
+  "holidays", "recruiter", "recruiters", "applying", "apply", "application", "applications",
+  "hiring", "scam", "scams", "verified", "employee", "employees", "employer", "equal",
+  "opportunity", "diverse", "diversity", "inclusive", "welcome", "committed", "accommodation",
+  "people", "person", "future", "lives", "easier", "life", "harmony", "humble", "shit",
+  "team", "teams", "company", "role", "roles", "position", "candidate", "candidates",
+  "ability", "multiple", "ensure", "real", "small", "help", "drive", "grow", "growing",
+  "level", "levels", "range", "part", "well", "high", "strong", "great", "good", "new",
+  "including", "across", "within", "through", "every", "other", "such", "both", "also",
+  "only", "many", "much", "more", "most", "some", "each", "very", "just", "even", "here",
+  "there", "where", "when", "what", "which", "while", "used", "using", "make", "makes",
+  "made", "work", "working", "works", "worked", "take", "keep", "come", "comes", "way",
+  "time", "times", "year", "years", "day", "daily", "next", "first", "best", "better",
+  "own", "self", "world", "entrepreneurs", "businesses", "business", "industry", "billion",
+  "january", "december", "happy", "please", "note", "forward", "message", "email", "link",
+  "linkedin", "canada", "usa", "toronto", "vancouver", "edmonton", "ontario", "location",
+  "hub", "cities", "city", "open", "based", "stage", "process", "expected", "expect",
+  "around", "below", "above", "total", "base", "equity", "rewards", "savings", "matching",
+  "extended", "health", "premiums", "body", "mind", "coach", "coaching", "programs", "program",
+  "career", "careers", "goals", "goal", "unique", "leave", "impact", "group", "questions",
+  "information", "ideas", "perspectives", "mindset", "enthusiasm", "initiative", "resources",
+  "tutorials", "hackathons", "buddies", "onboarding", "continuous", "dedicated", "manager",
+  "managers", "leaders", "leader", "curiosity", "craft", "sense", "need", "needs", "want",
+  "out", "off", "back", "successful", "growth", "environment", "opportunities", "opportunity",
+  "members", "member", "develop", "developing", "passionate", "passion", "creative", "real-world",
+  "bring", "fulfill", "another", "build", "building", "built", "solve", "solving", "million",
+  "millions", "facing", "influence", "already", "always", "never", "without", "beyond", "core",
+  "several", "enough", "least", "though", "whether", "actually", "really", "especially",
+  "typically", "reserved", "broad", "fair", "transparent", "friendly", "healthy", "harmonious",
+]);
+
+export function extractTopKeywords(text, limit = 18, excludeWords = []) {
   const counts = new Map();
-  const words = String(text || "").toLowerCase().match(/[a-z][a-z0-9+#.-]{2,}/g) || [];
-  for (const w of words) {
-    if (STOP_WORDS.has(w)) continue;
+  const extraExclude = new Set(excludeWords.map((w) => String(w || "").toLowerCase().trim()).filter(Boolean));
+  const cleanedText = String(text || "")
+    .replace(/\bhttps?:\/\/\S+/gi, " ")
+    .replace(/\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b/gi, " ")
+    .replace(/\bwww\.[\w.-]+\.[a-z]{2,}\b/gi, " ")
+    .replace(/\n(?:Hiring Process|Compensation|What you can expect|Applying to [^\n]+)\s*:[\s\S]*$/i, "");
+  const words = cleanedText.toLowerCase().match(/[a-z][a-z0-9+#-]{2,}/g) || [];
+  for (const raw of words) {
+    const w = raw.replace(/[.-]+$/, "");
+    if (w.length < 3 || STOP_WORDS.has(w) || KEYWORD_NOISE.has(w) || extraExclude.has(w)) continue;
+    if (Array.from(extraExclude).some((ex) => ex.length >= 4 && w.includes(ex))) continue;
+    if (/^\d+$/.test(w)) continue;
     counts.set(w, (counts.get(w) || 0) + 1);
   }
   return Array.from(counts.entries())
@@ -453,17 +522,47 @@ function companyFromJobUrl(sourceUrl) {
   }
 }
 
+function companyLogoFromUrlOrName(sourceUrl, company) {
+  let domain = "";
+  if (sourceUrl) {
+    try {
+      const host = new URL(String(sourceUrl).trim()).hostname.toLowerCase().replace(/^www\./, "");
+      const isAts = /(?:^|\.)(greenhouse\.io|lever\.co|ashbyhq\.com|workable\.com|myworkdayjobs\.com|icims\.com|smartrecruiters\.com|jobvite\.com|oraclecloud\.com|taleo\.net)$/i.test(host);
+      if (!isAts) {
+        const labels = host.split(".");
+        domain = (/^(careers?|jobs?|talent|recruiting|apply)$/i.test(labels[0]) && labels.length >= 3)
+          ? labels.slice(1).join(".")
+          : host;
+      } else {
+        const atsSlug = companyFromJobUrl(sourceUrl);
+        if (atsSlug) domain = `${atsSlug.toLowerCase().replace(/[^a-z0-9]+/g, "")}.com`;
+      }
+    } catch {
+      // ignore invalid URL
+    }
+  }
+  if (!domain && company) {
+    const cleaned = String(company)
+      .replace(/\b(inc|llc|ltd|corp|corporation|company|co|technologies|group)\.?\b/gi, "")
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "");
+    if (cleaned.length >= 2) domain = `${cleaned}.com`;
+  }
+  return domain ? `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=64` : "";
+}
+
 export function parseJobDescription(rawText, sourceUrl = "") {
   const text = String(rawText || "").replace(/\r\n/g, "\n");
   const lines = text.split("\n").map(stripLineMarkdown).filter(Boolean);
   const explicitTitleLine = lines.find((l) => /^(job\s+title|role|position|title)\s*:/i.test(l));
   const META_LINE_RX = /^(location|country|state\/province(?:\/city)?|state|province|city|business\s+unit|time\s+type|employment\s+type|work(?:place)?\s+arrangement|department|team|requisition|req\s*id|job\s*id|posted|date|salary|compensation|benefits|hybrid|remote|on-?site|full-?time|part-?time)\b(?:\s*:|$)/i;
   const SECTION_HEADER_RX = /^(description\s*(?:&|and)\s*requirements|job\s+description|who\s+we\s+are|about\s+(?:us|the\s+(?:role|company|team))|responsibilities|key\s+responsibilities|requirements|minimum\s+qualifications|preferred\s+qualifications|qualifications|what\s+you(?:'ll|\s+will)\s+do|what\s+we(?:'re|\s+are)\s+looking\s+for|skills(?:\s*(?:&|and)\s*experience)?|perks(?:\s*(?:&|and)\s*benefits)?|overview|summary|a\s+day\s+in\s+the\s+life|must\s+haves?|nice\s+to\s+haves?|compensation(?:\s*(?:&|and)\s*benefits)?)\s*:?$/i;
-  const candidateTitleLine = lines.find((l) => (
+  const candidateTitleLine = lines.slice(0, 6).find((l) => (
     !META_LINE_RX.test(l)
     && !SECTION_HEADER_RX.test(l)
     && !/^[•\-*]/.test(l)
-    && !/[.!?]$/.test(l)
+    && !/[.!?:]$/.test(l)
     && !/^[a-z]/.test(l)
     && l.length <= 100
   ));
@@ -553,9 +652,13 @@ export function parseJobDescription(rawText, sourceUrl = "") {
   const compLine = lines.find((l) => /^(compensation|salary|pay|ote)\s*:/i.test(l));
   let compensation = compLine ? compLine.replace(/^(compensation|salary|pay|ote)\s*:\s*/i, "").trim() : "";
   if (!compensation) {
+    const minMaxRange = text.match(/\bminimum\b[^.\n]{0,40}?([$£€]\s?\d{2,3}(?:,\d{3}|\.\d+)?k?)[^.\n]{0,90}?\bmaximum\b[^.\n]{0,40}?([$£€]?\s?\d{2,3}(?:,\d{3}|\.\d+)?k?)/i);
+    const betweenRange = text.match(/\bbetween\s+([$£€]\s?\d{2,3}(?:,\d{3}|\.\d+)?k?)\s+and\s+([$£€]?\s?\d{2,3}(?:,\d{3}|\.\d+)?k?)/i);
     const moneyRange = text.match(/([$£€]\s?\d{2,3}(?:,\d{3}|\.\d+)?k?\s*(?:-|–|to)\s*[$£€]?\s?\d{2,3}(?:,\d{3}|\.\d+)?k?(?:\s*(?:\/|per)\s*(?:year|yr|annum|hour|hr|month))?)/i);
     const singleMoney = text.match(/([$£€]\s?\d{2,3}(?:,\d{3})+k?(?:\s*\+)?(?:\s*(?:\/|per)\s*(?:year|yr|hour|hr))?)/i);
-    if (moneyRange) compensation = moneyRange[1].replace(/\s+/g, " ").trim();
+    if (minMaxRange) compensation = `${minMaxRange[1].trim()} - ${minMaxRange[2].trim()}`;
+    else if (betweenRange) compensation = `${betweenRange[1].trim()} - ${betweenRange[2].trim()}`;
+    else if (moneyRange) compensation = moneyRange[1].replace(/\s+/g, " ").trim();
     else if (singleMoney) compensation = singleMoney[1].replace(/\s+/g, " ").trim();
   }
 
@@ -631,6 +734,7 @@ export function parseJobDescription(rawText, sourceUrl = "") {
   return {
     title,
     company,
+    companyLogoUrl: companyLogoFromUrlOrName(sourceUrl, company),
     location,
     workMode,
     employmentType,
@@ -644,7 +748,7 @@ export function parseJobDescription(rawText, sourceUrl = "") {
     seniority,
     educationReq,
     requirements,
-    keywords: extractTopKeywords(text, 18),
+    keywords: extractTopKeywords(text, 18, company ? company.toLowerCase().split(/\s+/) : []),
     responsibilities,
     rawText: text,
   };

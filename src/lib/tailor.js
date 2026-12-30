@@ -144,9 +144,17 @@ export async function tailorProfile(masterProfile, jd, options = {}) {
       .replace(/\s+at\s+.*$/i, "")
       .trim();
 
+  const rawTarget = cleanRoleTitle(targetTitle.trim());
+  const rawBaseRole = cleanRoleTitle((base.headline || "").split("|")[0]) || cleanRoleTitle(jd?.title);
+  const headlineRole = rawTarget || rawBaseRole;
+  const headlineSpecs = Array.from(new Set([...selectedSkills, ...focusSkills])).slice(0, 3);
+  const tailoredHeadline = rawTarget.includes("|")
+    ? rawTarget
+    : (headlineRole && headlineSpecs.length ? `${headlineRole} | ${headlineSpecs.join(", ")}` : (headlineRole || base.headline));
+
   const tailoredProfile = normalizeProfile({
     ...base,
-    headline: targetTitle.trim() ? cleanRoleTitle(targetTitle.trim()) : (base.headline || cleanRoleTitle(jd?.title)),
+    headline: tailoredHeadline,
     summary,
     skills: prioritizedSkills,
     experience: tailoredExp,

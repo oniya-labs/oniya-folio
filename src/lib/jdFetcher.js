@@ -1,4 +1,4 @@
-import { extractJdFromHtml, isHttpUrl } from "./jdHtmlParser.js";
+import { extractJdFromHtml, formatOracleCloudJobResponse, isHttpUrl, resolveOracleCloudJobApiUrl } from "./jdHtmlParser.js";
 
 export function normalizeJobUrl(raw = "") {
   const trimmed = String(raw || "").trim();
@@ -36,6 +36,22 @@ export async function fetchJobFromUrl(rawUrl) {
   }
 
   // Fallback 1: direct fetch when running as static bundle without middleware
+  const oracleApiUrl = resolveOracleCloudJobApiUrl(url);
+  if (oracleApiUrl) {
+    for (const candidate of [oracleApiUrl, `https://r.jina.ai/${oracleApiUrl}`]) {
+      try {
+        const res = await fetch(candidate);
+        if (!res.ok) continue;
+        const raw = await res.text();
+        const jsonText = raw.includes("{") ? raw.slice(raw.indexOf("{")) : raw;
+        const formatted = formatOracleCloudJobResponse(JSON.parse(jsonText), url);
+        if (formatted?.text?.trim()) return formatted;
+      } catch {
+        // Try next candidate
+      }
+    }
+  }
+
   try {
     const direct = await fetch(url);
     if (direct.ok) {

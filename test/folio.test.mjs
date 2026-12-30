@@ -114,11 +114,35 @@ test("parses markdown-formatted JD from jina reader without leaking **Location:*
 
 **who we are**
 lululemon is an innovative performance apparel company for yoga, running, training, and other athletic pursuits.
+
+Select responsibilities include:
+- Lead technical architecture
     `,
     "https://careers.lululemon.com/en_US/careers/JobDetail/Staff-Software-Engineer-Digital-Engineering/65847"
   );
   assert.equal(jd.title, "Staff Software Engineer Digital Engineering");
   assert.equal(jd.company, "Lululemon");
+  assert.equal(jd.companyLogoUrl, "https://www.google.com/s2/favicons?domain=lululemon.com&sz=64");
   assert.equal(jd.location, "Vancouver, British Columbia, Canada");
   assert.match(jd.companyProfile, /lululemon is an innovative/);
+});
+
+test("extracts prose minimum/midpoint/maximum salary range", () => {
+  const jd = parseJobDescription(
+    "This role has a minimum annual salary of $125,800, a midpoint of $147,900, and a maximum salary of $170,100.",
+    "https://jobs.ashbyhq.com/jobber/8cc365d8-ee75-4879-993b-a3077722b47e"
+  );
+  assert.equal(jd.compensation, "$125,800 - $170,100");
+  assert.equal(jd.company, "Jobber");
+});
+
+test("extracts Ruby on Rails, Kafka, AWS Lambda, ECS, EC2, React Native, GraphQL, Agentic AI", () => {
+  const jd = parseJobDescription(`
+    We use Ruby on Rails, React & React Native with TypeScript, and GraphQL in a production environment.
+    Kafka knowledge and some basic AWS knowledge (e.g. Lambda, ECS, EC2).
+    Daily hands-on experience building with agentic AI tools.
+  `);
+  for (const expected of ["Ruby on Rails", "React", "React Native", "TypeScript", "GraphQL", "Kafka", "AWS", "AWS Lambda", "AWS ECS", "AWS EC2", "Agentic AI"]) {
+    assert.ok(jd.allSkills.includes(expected), `Expected skill ${expected} in ${jd.allSkills.join(", ")}`);
+  }
 });
