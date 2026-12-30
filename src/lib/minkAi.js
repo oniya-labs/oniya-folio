@@ -602,7 +602,8 @@ export function cleanMinkOutput(rawText, sectionType, experienceFormat = "bullet
     .replace(/\s{2,}/g, " ")
     .trim();
 
-  if (text && !/[.!?]$/.test(text)) {
+  if (text && (/\.\.\.$/.test(text) || /…$/.test(text) || !/[.!?]$/.test(text))) {
+    text = text.replace(/(?:\.\.\.|…)+$/, "").trim();
     const lastStop = Math.max(text.lastIndexOf(". "), text.lastIndexOf("! "), text.lastIndexOf("? "));
     if (lastStop > 40) {
       text = text.slice(0, lastStop + 1).trim();
@@ -733,7 +734,7 @@ export async function enhanceWithMink({
       systemPrompt,
       userPrompt: prompt,
       maxTokens,
-      temperature: effectiveMode === "grammar" ? 0.08 : effectiveMode === "rewrite" ? 0.2 : sectionType === "summary" ? 0.15 : (jd || sectionType === "exp" ? 0.12 : 0.25),
+      temperature: effectiveMode === "grammar" ? 0.08 : effectiveMode === "rewrite" ? 0.45 : sectionType === "summary" ? 0.15 : (jd || sectionType === "exp" ? 0.12 : 0.25),
       repeatPenalty: 1.05,
       signal,
       onStage: (stageLabel) => {
@@ -761,6 +762,7 @@ export async function enhanceWithMink({
     const isCutOff = (s) => {
       const t = s.trim();
       if (!t) return true;
+      if (/\.\.\.$/.test(t) || /…$/.test(t)) return true;
       if (!/[.!?]$/.test(t)) return true;
       if (effectiveMode !== "grammar" && t.length < 110) return true;
       return false;
