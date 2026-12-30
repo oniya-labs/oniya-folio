@@ -70,3 +70,16 @@ test("parses JD and computes deterministic before/after tailoring score delta", 
   assert.ok(res.tailoredProfile.skills.includes("Docker"));
   assert.ok(profileToMarkdown(res.tailoredProfile).includes("## Experience"));
 });
+
+test("skips metadata lines for title and parses compound Location and About company", () => {
+  const jd = parseJobDescription(`
+Location: Canada State/Province/City: British Columbia City: Vancouver Business Unit: Store Support Centre (SSC) Time Type: Full-time
+Staff Software Engineer - Digital Engineering
+About Us
+lululemon is an innovative performance apparel company for yoga, running, training, and other athletic pursuits.
+  `);
+  assert.equal(jd.title, "Staff Software Engineer - Digital Engineering");
+  assert.equal(jd.location, "Vancouver, British Columbia, Canada");
+  assert.equal(jd.company, "Lululemon");
+  assert.equal(jd.employmentType, "Full-time");
+});

@@ -403,7 +403,12 @@ function extractSectionBlock(lines, headerRx, maxLines = 6) {
 export function parseJobDescription(rawText) {
   const text = String(rawText || "").replace(/\r\n/g, "\n");
   const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
-  let title = lines[0] ? lines[0].replace(/^(job\s+title|role|position)\s*:\s*/i, "").trim() : "Target Role";
+  const explicitTitleLine = lines.find((l) => /^(job\s+title|role|position|title)\s*:/i.test(l));
+  const META_LINE_RX = /^(location|country|state|province|city|business\s+unit|time\s+type|employment\s+type|work(?:place)?\s+arrangement|department|team|requisition|req\s*id|job\s*id|posted|date|salary|compensation|benefits|hybrid|remote|on-?site|full-?time|part-?time)\b(?:\s*:|$)/i;
+  const candidateTitleLine = lines.find((l) => !META_LINE_RX.test(l) && l.length <= 100);
+  let title = explicitTitleLine
+    ? explicitTitleLine.replace(/^(job\s+title|role|position|title)\s*:\s*/i, "").trim()
+    : (candidateTitleLine || "Target Role");
 
   const companyLine = lines.find((l) => /^(company|organization|employer)\s*:/i.test(l));
   let company = companyLine ? companyLine.replace(/^(company|organization|employer)\s*:\s*/i, "").trim() : "";
@@ -412,7 +417,7 @@ export function parseJobDescription(rawText) {
     if (hiringMatch) {
       company = hiringMatch[1].trim();
       title = hiringMatch[2].trim();
-    } else {
+    } else if (!META_LINE_RX.test(lines[0])) {
       const atMatch = lines[0].match(/\bat\s+([A-Z][A-Za-z0-9&.\- ]{1,40})$/);
       if (atMatch) company = atMatch[1].trim();
     }
@@ -420,6 +425,17 @@ export function parseJobDescription(rawText) {
 
   const locationLine = lines.find((l) => /^location\s*:/i.test(l));
   let location = locationLine ? locationLine.replace(/^location\s*:\s*/i, "").trim() : "";
+  if (location) {
+    const nextKey = "(?=\\s+(?:City|State\\/Province(?:\\/City)?|Country|Business\\s+Unit|Time\\s+Type|Employment\\s+Type|Work(?:place)?\\s+Arrangement|Department|Job\\s*ID)\\s*:|$)";
+    const cityM = location.match(new RegExp(`(?:^|\\s)City\\s*:\\s*([^:]+?)${nextKey}`, "i"));
+    const provM = location.match(new RegExp(`(?:^|\\s)State\\/Province(?:\\/City)?\\s*:\\s*([^:]+?)${nextKey}`, "i"));
+    const countryM = location.match(new RegExp(`^([^:]+?)${nextKey}`, "i"));
+    if (cityM || provM) {
+      location = [cityM?.[1]?.trim(), provM?.[1]?.trim(), countryM?.[1]?.trim()].filter(Boolean).join(", ");
+    } else {
+      location = location.replace(/\s+(?:Business Unit|Time Type|Work(?:place)? Arrangement|Job ID|Department)\s*:.*$/i, "").trim();
+    }
+  }
   if (!location) {
     const locMatch = text.match(/\b([A-Z][a-z]+(?:\s+[A-Z][a-z]+)?,\s*(?:[A-Z]{2}|USA|UK|Canada|Remote))\b/);
     if (locMatch) location = locMatch[1].trim();
@@ -448,6 +464,12 @@ export function parseJobDescription(rawText) {
     4
   );
   let companyProfile = aboutLines.join(" ").trim();
+  if (!company && companyProfile) {
+    const aboutCo = companyProfile.match(/^([A-Za-z0-9&.\-]{2,30})\s+is\s+(?:an?|the)\b/);
+    if (aboutCo && !/^(this|our|the|we|it|there)$/i.test(aboutCo[1])) {
+      company = aboutCo[1].replace(/^[a-z]/, (c) => c.toUpperCase());
+    }
+  }
   if (companyProfile.length > 320) {
     const slice = companyProfile.slice(0, 320);
     const lastPeriod = slice.lastIndexOf(". ");
