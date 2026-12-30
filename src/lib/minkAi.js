@@ -574,7 +574,7 @@ export function cleanMinkOutput(rawText, sectionType, experienceFormat = "bullet
   return text;
 }
 
-async function runMinkChat(eng, { systemPrompt, userPrompt, maxTokens, temperature, signal, onStage }, onToken) {
+async function runMinkChat(eng, { systemPrompt, userPrompt, maxTokens, temperature, repeatPenalty = 1.02, signal, onStage }, onToken) {
   if (eng?.activeBackend?.generateStream) {
     const formatted = `<|im_start|>system\n${systemPrompt}<|im_end|>\n<|im_start|>user\n${userPrompt}<|im_end|>\n<|im_start|>assistant\n`;
     return eng.activeBackend.generateStream(
@@ -583,7 +583,7 @@ async function runMinkChat(eng, { systemPrompt, userPrompt, maxTokens, temperatu
         maxTokens,
         temperature,
         topP: 0.9,
-        repeatPenalty: 1.12,
+        repeatPenalty,
         signal,
         onStage,
       },
@@ -695,7 +695,8 @@ export async function enhanceWithMink({
       systemPrompt,
       userPrompt: prompt,
       maxTokens,
-      temperature: effectiveMode === "grammar" ? 0.1 : effectiveMode === "rewrite" ? 0.25 : sectionType === "summary" ? 0.25 : (jd || sectionType === "exp" ? 0.15 : 0.35),
+      temperature: effectiveMode === "grammar" ? 0.05 : effectiveMode === "rewrite" ? 0.15 : sectionType === "summary" ? 0.1 : (jd || sectionType === "exp" ? 0.1 : 0.2),
+      repeatPenalty: 1.0,
       signal,
       onStage: (stageLabel) => {
         if (tokenCount === 0) {
