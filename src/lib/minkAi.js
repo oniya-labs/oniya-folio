@@ -695,8 +695,8 @@ export async function enhanceWithMink({
       systemPrompt,
       userPrompt: prompt,
       maxTokens,
-      temperature: effectiveMode === "grammar" ? 0.05 : effectiveMode === "rewrite" ? 0.15 : sectionType === "summary" ? 0.1 : (jd || sectionType === "exp" ? 0.1 : 0.2),
-      repeatPenalty: 1.0,
+      temperature: effectiveMode === "grammar" ? 0.08 : effectiveMode === "rewrite" ? 0.2 : sectionType === "summary" ? 0.15 : (jd || sectionType === "exp" ? 0.12 : 0.25),
+      repeatPenalty: 1.05,
       signal,
       onStage: (stageLabel) => {
         if (tokenCount === 0) {
