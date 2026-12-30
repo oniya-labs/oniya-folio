@@ -116,7 +116,7 @@ export async function getMinkStatus(tierId = "mink-1.5b", backendPref = "gpu") {
 const LORA_RELEASE_BASE = "https://github.com/oniya-labs/oniya-folio/releases/download/v0.1.0-loras";
 
 const LORA_CONFIGS = {
-  summary: { key: "resume-summary-lora-v9.tar.gz", file: "resume-summary-lora.tar.gz" },
+  summary: { key: "resume-summary-lora-v10.tar.gz", file: "resume-summary-lora.tar.gz" },
   headline: { key: "resume-headline-lora-v2.tar.gz", file: "resume-headline-lora.tar.gz" },
   score: { key: "resume-score-lora-v2.tar.gz", file: "resume-score-lora.tar.gz" },
   bullets: { key: "resume-bullets-lora-v5.tar.gz", file: "resume-bullets-lora.tar.gz" },
@@ -409,18 +409,15 @@ export function buildEnhancePrompt({
         return comp && title ? `${title} at ${comp}` : title || comp;
       })
       .filter(Boolean);
+    const companiesStr = Array.from(
+      new Set(
+        (profile?.experience || [])
+          .slice(0, 4)
+          .map((e) => String(e?.company || "").trim())
+          .filter(Boolean)
+      )
+    ).join(", ");
     const expDigest = roleCompanies.join("; ");
-    const projDigest = (profile?.projects || [])
-      .slice(0, 4)
-      .map((p) => {
-        const name = p.name?.trim();
-        if (!name) return "";
-        const rawDesc = String(p.description || "").split(/[.;]/)[0].trim();
-        const shortDesc = rawDesc.length > 52 ? rawDesc.slice(0, 52).replace(/\s+\S*$/, "").trim() : rawDesc;
-        return shortDesc ? `${name} (${shortDesc})` : name;
-      })
-      .filter(Boolean)
-      .join("; ");
     const yearsFromExp = (() => {
       const yrs = (profile?.experience || [])
         .flatMap((e) => String(e.period || "").match(/\b(19|20)\d{2}\b/g) || [])
@@ -452,9 +449,10 @@ export function buildEnhancePrompt({
         ctx,
         `Candidate Role: ${cleanHeadline || "Software Engineer"}`,
         yearsText ? `Experience Years: ${yearsText}` : "",
+        !omitEmployers && companiesStr ? `Companies: ${companiesStr}` : "",
         !omitEmployers && expDigest ? `Roles: ${expDigest}` : "",
         skills ? `Skills: ${skills}` : "",
-        projDigest ? `Projects: ${projDigest}` : "",
+        projectNames.length ? `Projects: ${projectNames.join(", ")}` : "",
         summaryTone,
         flavorLine,
         extra ? `Custom Instruction: ${extra}` : "",
