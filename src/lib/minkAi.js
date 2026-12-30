@@ -512,7 +512,41 @@ export function cleanMinkOutput(rawText, sectionType, experienceFormat = "bullet
     .trim();
 
   if (sectionType === "summary") {
-    text = text.replace(/(?:^|\s)\d+\.\s+/g, " ").replace(/\s+\d+\.\s*$/, "").replace(/\s{2,}/g, " ").trim();
+    text = text
+      .replace(/(?:^|\s)\d+\.\s+/g, " ")
+      .replace(/\s+\d+\.\s*$/, "")
+      // Collapse echoed "across <companies> with <N>+ years of experience across <companies>"
+      .replace(/\b(across\s+[^.;]+?)\s+((?:with|bringing)\s+\d+\+?\s+years?\b[^.]*?\b\1)\b/gi, "$2")
+      // Collapse identical adjacent "across X, across X" or "at X, at X"
+      .replace(/\b(across\s+[^.;]{3,120}),?\s+\1\b/gi, "$1")
+      .replace(/\s{2,}/g, " ")
+      .trim();
+
+    // If Sentence 3 says "Prior ... roles include <Role1 at Co1>, <Role2 at Co2>..." and <Role1> was already the lead role in Sentence 1, drop the duplicate current role
+    const sents = text.split(/(?<=[.!?])\s+/);
+    if (sents.length >= 2) {
+      const s1Low = sents[0].toLowerCase();
+      text = sents
+        .map((sent, idx) => {
+          if (idx === 0) return sent;
+          const m = sent.match(/^(Prior\b[^.]*?\binclude\s+)(.+?)(\.?)$/i);
+          if (!m) return sent;
+          const items = m[2].split(/\s*;\s*|,\s+(?=[^,]*?\bat\s+[A-Z])|\s+and\s+(?=[A-Z])/).map((x) => x.trim()).filter(Boolean);
+          const filtered = items.filter((item) => {
+            const titlePart = item.split(/\s+at\s+/i)[0]?.trim().toLowerCase() || "";
+            return !titlePart || !s1Low.includes(titlePart);
+          });
+          if (filtered.length === 0) return "";
+          if (filtered.length === items.length) return sent;
+          const joined = filtered.length > 1
+            ? `${filtered.slice(0, -1).join(", ")}, and ${filtered[filtered.length - 1]}`
+            : filtered[0];
+          return `${m[1]}${joined}${m[3] || "."}`;
+        })
+        .filter(Boolean)
+        .join(" ")
+        .trim();
+    }
   }
 
   if (sectionType === "headline") {
