@@ -333,10 +333,16 @@ export function buildEnhancePrompt({
   }
 
   if (sectionType === "summary") {
-    const cleanHeadline = String(profile?.headline || "")
+    const roleMatches = extra
+      ? Array.from(extra.matchAll(/\b((?:staff|principal|senior|lead|chief|head|director|vp|software|backend|frontend|full[\s-]?stack|engineering|technical|solutions|cloud|platform|ai|ml|data)(?:[\s-]+(?:software|of))?\s+(?:engineer|architect|lead|manager|developer|director))\b/gi))
+      : [];
+    const roleOverride = roleMatches.length
+      ? roleMatches[roleMatches.length - 1][1].replace(/\b[a-z]/g, (c) => c.toUpperCase())
+      : "";
+    const cleanHeadline = (roleOverride || String(profile?.headline || "")
       .split("|")[0]
       .replace(/\s+at\s+.*$/i, "")
-      .trim();
+      .trim());
     const skills = (profile?.skills || []).slice(0, 8).join(", ");
     const expDigest = (profile?.experience || [])
       .slice(0, 4)
