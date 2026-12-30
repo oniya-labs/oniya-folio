@@ -296,6 +296,8 @@ function textContainsSkill(textLow, skillLow) {
   return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`, "i").test(textLow);
 }
 
+let _rewriteCycle = 0;
+
 export function buildEnhancePrompt({
   sectionType,
   sectionData,
@@ -444,6 +446,16 @@ export function buildEnhancePrompt({
     const existingSummary = (sectionData.masterSummary || sectionData.summary || "").trim();
 
     if (effectiveMode === "rewrite" || !existingSummary) {
+      const angles = [
+        "Open with the candidate's core technical strengths and years of experience.",
+        "Open with open-source projects or hands-on systems built (if any), then experience.",
+        "Open with architectural leadership and systems scale across roles.",
+        "Open with the candidate's role and cross-functional delivery track record.",
+        "Write a crisp 2-sentence summary leading with engineering capabilities and delivery.",
+        "Open with production reliability, scalability, and technical leadership.",
+      ];
+      const angleHint = angles[_rewriteCycle % angles.length];
+      _rewriteCycle += 1;
       const flavorLine = flavorIds.length ? `Requested Flavors: ${flavorIds.join(", ")}` : "";
       const userLines = [
         ctx,
@@ -456,7 +468,7 @@ export function buildEnhancePrompt({
         summaryTone,
         flavorLine,
         extra ? `Custom Instruction: ${extra}` : "",
-        `Write a cohesive, polished ${tone || "executive"}-toned third-person resume summary from these raw profile facts${omitEmployers ? " without listing employer names" : ""}.${weave}`,
+        `Write a cohesive, polished ${tone || "executive"}-toned third-person resume summary from these raw profile facts${omitEmployers ? " without listing employer names" : ""}. ${angleHint}${weave}`,
         "",
         "Resume Summary:",
       ].filter((x) => x !== "");
@@ -739,7 +751,7 @@ export async function enhanceWithMink({
       systemPrompt,
       userPrompt: prompt,
       maxTokens,
-      temperature: effectiveMode === "grammar" ? 0.08 : effectiveMode === "rewrite" ? 0.45 : sectionType === "summary" ? 0.15 : (jd || sectionType === "exp" ? 0.12 : 0.25),
+      temperature: effectiveMode === "grammar" ? 0.08 : effectiveMode === "rewrite" ? 0.8 : sectionType === "summary" ? 0.15 : (jd || sectionType === "exp" ? 0.12 : 0.25),
       repeatPenalty: 1.05,
       signal,
       onStage: (stageLabel) => {
