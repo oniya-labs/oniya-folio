@@ -519,16 +519,21 @@ export function cleanMinkOutput(rawText, sectionType, experienceFormat = "bullet
       .replace(/\b(across\s+[^.;]+?)\s+((?:with|bringing)\s+\d+\+?\s+years?\b[^.]*?\b\1)\b/gi, "$2")
       // Collapse identical adjacent "across X, across X" or "at X, at X"
       .replace(/\b(across\s+[^.;]{3,120}),?\s+\1\b/gi, "$1")
+      // Smooth awkward third-person "this individual" phrasing from small base models
+      .replace(/,\s*this individual has\b/gi, ", bringing")
+      .replace(/\bthis individual has\b/gi, "Brings")
+      .replace(/\bthis individual\b/gi, "the candidate")
       .replace(/\s{2,}/g, " ")
       .trim();
 
-    // If Sentence 3 says "Prior ... roles include ..." and Sentence 1 already mentioned those employers/roles, drop the redundant sentence
+    // If Sentence 3 says "Prior ... roles include ..." or hallucinated "Partners and customers include ..." repeating Sentence 1 employers, drop it
     const sents = text.split(/(?<=[.!?])\s+/);
     if (sents.length >= 2) {
       const s1Low = sents[0].toLowerCase();
       text = sents
         .map((sent, idx) => {
           if (idx === 0) return sent;
+          if (/^Partners(?:\s+and\s+customers)?\s+include\b/i.test(sent)) return "";
           const m = sent.match(/^(Prior\b[^.]*?\binclude\s+)(.+?)(\.?)$/i);
           if (!m) return sent;
           const items = m[2].split(/\s*;\s*|,\s+(?=[^,]*?\bat\s+[A-Z])|\s+and\s+(?=[A-Z])/).map((x) => x.trim()).filter(Boolean);
