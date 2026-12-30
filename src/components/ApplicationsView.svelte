@@ -73,7 +73,7 @@
 
   let activeApp = $derived(applications.find((a) => a.id === activeAppId) || null);
 
-  let activeJd = $derived(activeApp ? parseJobDescription(activeApp.jdText || "") : null);
+  let activeJd = $derived(activeApp ? parseJobDescription(activeApp.jdText || "", activeApp.jdUrl || "") : null);
   let activeBeforeScore = $derived(
     activeApp && activeJd ? scoreProfileAgainstJD(profile, activeJd) : null
   );
@@ -83,7 +83,7 @@
       if (statusFilter !== "All" && app.status !== statusFilter) return false;
       const q = searchQuery.trim().toLowerCase();
       if (!q) return true;
-      const parsed = parseJobDescription(app.jdText || "");
+      const parsed = parseJobDescription(app.jdText || "", app.jdUrl || "");
       const hay = [
         app.targetTitle,
         app.title,
@@ -146,7 +146,7 @@
       if (a.id !== activeAppId) return a;
       const updated = { ...a, ...patch, updatedAt: now };
       if (patch.jdText !== undefined) {
-        const parsed = parseJobDescription(patch.jdText);
+        const parsed = parseJobDescription(patch.jdText, updated.jdUrl || "");
         updated.title = updated.targetTitle?.trim() || parsed.title || "";
         updated.company = parsed.company || updated.company || "";
         if (patch.jdText !== a.jdText) {
@@ -154,8 +154,12 @@
           updated.selectedSkills = [];
         }
       }
+      if (patch.jdUrl !== undefined && patch.jdText === undefined) {
+        const parsed = parseJobDescription(updated.jdText || "", updated.jdUrl || "");
+        updated.title = updated.targetTitle?.trim() || parsed.title || "";
+      }
       if (patch.targetTitle !== undefined) {
-        const parsed = parseJobDescription(updated.jdText || "");
+        const parsed = parseJobDescription(updated.jdText || "", updated.jdUrl || "");
         updated.title = patch.targetTitle.trim() || parsed.title || "";
       }
       return updated;
@@ -261,7 +265,7 @@
     {#if filteredApps.length}
       <div class="on-stack" style="gap:12px">
         {#each filteredApps as app (app.id)}
-          {@const parsed = parseJobDescription(app.jdText || "")}
+          {@const parsed = parseJobDescription(app.jdText || "", app.jdUrl || "")}
           {@const liveScore = app.tailorResult ? app.tailorResult.afterScore : (parsed.rawText.trim() ? scoreProfileAgainstJD(profile, parsed) : null)}
           <div class="on-card" style="padding:18px 20px">
             <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px">

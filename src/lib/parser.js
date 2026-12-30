@@ -400,15 +400,44 @@ function extractSectionBlock(lines, headerRx, maxLines = 6) {
   return out;
 }
 
-export function parseJobDescription(rawText) {
+function titleFromJobUrl(sourceUrl) {
+  if (!sourceUrl) return "";
+  try {
+    const parsed = new URL(String(sourceUrl).trim());
+    const segments = parsed.pathname
+      .split("/")
+      .map((s) => decodeURIComponent(s).trim())
+      .filter(Boolean);
+    const IGNORED = /^(jobdetail|jobs?|careers?|positions?|openings?|apply|view|detail|details|en[-_]?us|en|en[-_]?ca|en[-_]?gb|\d+)$/i;
+    const candidate = [...segments].reverse().find((seg) => !IGNORED.test(seg) && /[a-zA-Z]{2,}/.test(seg) && /[-_\s]/.test(seg));
+    if (!candidate) return "";
+    return candidate
+      .replace(/\.(html?|php|aspx?)$/i, "")
+      .replace(/[-_]+/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+  } catch {
+    return "";
+  }
+}
+
+export function parseJobDescription(rawText, sourceUrl = "") {
   const text = String(rawText || "").replace(/\r\n/g, "\n");
   const lines = text.split("\n").map((l) => l.trim()).filter(Boolean);
   const explicitTitleLine = lines.find((l) => /^(job\s+title|role|position|title)\s*:/i.test(l));
   const META_LINE_RX = /^(location|country|state|province|city|business\s+unit|time\s+type|employment\s+type|work(?:place)?\s+arrangement|department|team|requisition|req\s*id|job\s*id|posted|date|salary|compensation|benefits|hybrid|remote|on-?site|full-?time|part-?time)\b(?:\s*:|$)/i;
-  const candidateTitleLine = lines.find((l) => !META_LINE_RX.test(l) && l.length <= 100);
+  const SECTION_HEADER_RX = /^(description\s*(?:&|and)\s*requirements|job\s+description|who\s+we\s+are|about\s+(?:us|the\s+(?:role|company|team))|responsibilities|key\s+responsibilities|requirements|minimum\s+qualifications|preferred\s+qualifications|qualifications|what\s+you(?:'ll|\s+will)\s+do|what\s+we(?:'re|\s+are)\s+looking\s+for|skills(?:\s*(?:&|and)\s*experience)?|perks(?:\s*(?:&|and)\s*benefits)?|overview|summary|a\s+day\s+in\s+the\s+life|must\s+haves?|nice\s+to\s+haves?|compensation(?:\s*(?:&|and)\s*benefits)?)\s*:?$/i;
+  const candidateTitleLine = lines.find((l) => (
+    !META_LINE_RX.test(l)
+    && !SECTION_HEADER_RX.test(l)
+    && !/^[•\-*]/.test(l)
+    && !/[.!?]$/.test(l)
+    && !/^[a-z]/.test(l)
+    && l.length <= 100
+  ));
   let title = explicitTitleLine
     ? explicitTitleLine.replace(/^(job\s+title|role|position|title)\s*:\s*/i, "").trim()
-    : (candidateTitleLine || "Target Role");
+    : (candidateTitleLine || titleFromJobUrl(sourceUrl) || "Target Role");
 
   const companyLine = lines.find((l) => /^(company|organization|employer)\s*:/i.test(l));
   let company = companyLine ? companyLine.replace(/^(company|organization|employer)\s*:\s*/i, "").trim() : "";

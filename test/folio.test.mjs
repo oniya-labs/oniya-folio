@@ -83,3 +83,18 @@ lululemon is an innovative performance apparel company for yoga, running, traini
   assert.equal(jd.company, "Lululemon");
   assert.equal(jd.employmentType, "Full-time");
 });
+
+test("skips section headers like Description & Requirements and falls back to sourceUrl slug", () => {
+  const jd = parseJobDescription(
+    `
+Location: Canada State/Province/City: British Columbia City: Vancouver Business Unit: Store Support Centre (SSC) Time Type: Full-time
+Description & Requirements
+who we are
+lululemon is an innovative performance apparel company for yoga, running, training, and other athletic pursuits.
+    `,
+    "https://careers.lululemon.com/en_US/careers/JobDetail/Staff-Software-Engineer-Digital-Engineering/65847"
+  );
+  assert.equal(jd.title, "Staff Software Engineer Digital Engineering");
+  assert.equal(jd.company, "Lululemon");
+  assert.equal(jd.location, "Vancouver, British Columbia, Canada");
+});
