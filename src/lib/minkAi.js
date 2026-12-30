@@ -522,7 +522,7 @@ export function cleanMinkOutput(rawText, sectionType, experienceFormat = "bullet
       .replace(/\s{2,}/g, " ")
       .trim();
 
-    // If Sentence 3 says "Prior ... roles include <Role1 at Co1>, <Role2 at Co2>..." and <Role1> was already the lead role in Sentence 1, drop the duplicate current role
+    // If Sentence 3 says "Prior ... roles include ..." and Sentence 1 already mentioned those employers/roles, drop the redundant sentence
     const sents = text.split(/(?<=[.!?])\s+/);
     if (sents.length >= 2) {
       const s1Low = sents[0].toLowerCase();
@@ -533,8 +533,12 @@ export function cleanMinkOutput(rawText, sectionType, experienceFormat = "bullet
           if (!m) return sent;
           const items = m[2].split(/\s*;\s*|,\s+(?=[^,]*?\bat\s+[A-Z])|\s+and\s+(?=[A-Z])/).map((x) => x.trim()).filter(Boolean);
           const filtered = items.filter((item) => {
-            const titlePart = item.split(/\s+at\s+/i)[0]?.trim().toLowerCase() || "";
-            return !titlePart || !s1Low.includes(titlePart);
+            const parts = item.split(/\s+at\s+/i);
+            const titlePart = parts[0]?.trim().toLowerCase() || "";
+            const companyPart = parts[1]?.trim().toLowerCase() || "";
+            if (titlePart && s1Low.includes(titlePart)) return false;
+            if (companyPart && s1Low.includes(companyPart)) return false;
+            return true;
           });
           if (filtered.length === 0) return "";
           if (filtered.length === items.length) return sent;
