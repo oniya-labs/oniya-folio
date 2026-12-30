@@ -116,16 +116,16 @@ export async function getMinkStatus(tierId = "mink-1.5b", backendPref = "gpu") {
 const LORA_RELEASE_BASE = "https://github.com/oniya-labs/oniya-folio/releases/download/v0.1.0-loras";
 
 const LORA_CONFIGS = {
-  summary: { key: "resume-summary-lora-v10.tar.gz", file: "resume-summary-lora.tar.gz" },
-  headline: { key: "resume-headline-lora-v2.tar.gz", file: "resume-headline-lora.tar.gz" },
-  score: { key: "resume-score-lora-v2.tar.gz", file: "resume-score-lora.tar.gz" },
-  bullets: { key: "resume-bullets-lora-v5.tar.gz", file: "resume-bullets-lora.tar.gz" },
-  prose: { key: "resume-prose-lora-v5.tar.gz", file: "resume-prose-lora.tar.gz" },
-  weave: { key: "resume-weave-lora-v5.tar.gz", file: "resume-weave-lora.tar.gz" },
-  skills: { key: "resume-skills-lora-v5.tar.gz", file: "resume-skills-lora.tar.gz" },
+  summary: { key: "resume-summary-lora-v11.tar.gz", file: "resume-summary-lora.tar.gz" },
+  headline: { key: "resume-headline-lora-v3.tar.gz", file: "resume-headline-lora.tar.gz" },
+  score: { key: "resume-score-lora-v3.tar.gz", file: "resume-score-lora.tar.gz" },
+  bullets: { key: "resume-bullets-lora-v6.tar.gz", file: "resume-bullets-lora.tar.gz" },
+  prose: { key: "resume-prose-lora-v6.tar.gz", file: "resume-prose-lora.tar.gz" },
+  weave: { key: "resume-weave-lora-v6.tar.gz", file: "resume-weave-lora.tar.gz" },
+  skills: { key: "resume-skills-lora-v6.tar.gz", file: "resume-skills-lora.tar.gz" },
   parser: { key: "resume-parser-lora-v5.tar.gz", file: "resume-parser-lora.tar.gz" },
-  tone: { key: "resume-tone-lora-v3.tar.gz", file: "resume-tone-lora.tar.gz" },
-  verify: { key: "resume-verify-lora-v3.tar.gz", file: "resume-verify-lora.tar.gz" },
+  tone: { key: "resume-tone-lora-v4.tar.gz", file: "resume-tone-lora.tar.gz" },
+  verify: { key: "resume-verify-lora-v4.tar.gz", file: "resume-verify-lora.tar.gz" },
 };
 
 let activeLoraKind = _hmr.activeLoraKind;
