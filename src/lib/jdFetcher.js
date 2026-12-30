@@ -14,9 +14,10 @@ export async function fetchJobFromUrl(rawUrl) {
     throw new Error("Please enter a valid http:// or https:// job posting URL.");
   }
 
-  // Prefer local Vite middleware to avoid browser CORS blocks on job boards
+  const endpoint = import.meta.env?.VITE_FETCH_JD_URL || "/api/fetch-jd";
+  // Prefer proxy / Vite middleware to avoid browser CORS blocks on job boards
   try {
-    const res = await fetch(`/api/fetch-jd?url=${encodeURIComponent(url)}`);
+    const res = await fetch(`${endpoint}?url=${encodeURIComponent(url)}`);
     const contentType = res.headers.get("content-type") || "";
     if (contentType.includes("application/json")) {
       const data = await res.json();

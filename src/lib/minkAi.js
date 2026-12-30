@@ -31,10 +31,11 @@ export async function ensureMinkEngine(backendPref = "gpu") {
     wasmOptions: {
       wllamaFactory: async () => {
         const { Wllama } = await import("@wllama/wllama");
+        const base = import.meta.env?.BASE_URL || "/";
         return new Wllama({
-          default: "/wasm/wllama.wasm",
-          "single-thread/wllama.wasm": "/wasm/single-thread/wllama.wasm",
-          "multi-thread/wllama.wasm": "/wasm/multi-thread/wllama.wasm",
+          default: `${base}wasm/wllama.wasm`,
+          "single-thread/wllama.wasm": `${base}wasm/single-thread/wllama.wasm`,
+          "multi-thread/wllama.wasm": `${base}wasm/multi-thread/wllama.wasm`,
         });
       },
     },
@@ -68,15 +69,17 @@ export async function getMinkStatus(tierId = "mink-1.5b", backendPref = "gpu") {
   }
 }
 
+const LORA_RELEASE_BASE = "https://github.com/oniya-labs/oniya-folio/releases/download/v0.1.0-loras";
+
 const LORA_CONFIGS = {
-  summary: { key: "resume-summary-lora-v5.tar.gz", url: "/lora/resume-summary-lora.tar.gz" },
-  bullets: { key: "resume-bullets-lora-v3.tar.gz", url: "/lora/resume-bullets-lora.tar.gz" },
-  prose: { key: "resume-prose-lora-v3.tar.gz", url: "/lora/resume-prose-lora.tar.gz" },
-  weave: { key: "resume-weave-lora-v3.tar.gz", url: "/lora/resume-weave-lora.tar.gz" },
-  skills: { key: "resume-skills-lora-v3.tar.gz", url: "/lora/resume-skills-lora.tar.gz" },
-  parser: { key: "resume-parser-lora-v3.tar.gz", url: "/lora/resume-parser-lora.tar.gz" },
-  tone: { key: "resume-tone-lora-v1.tar.gz", url: "/lora/resume-tone-lora.tar.gz" },
-  verify: { key: "resume-verify-lora-v1.tar.gz", url: "/lora/resume-verify-lora.tar.gz" },
+  summary: { key: "resume-summary-lora-v5.tar.gz", file: "resume-summary-lora.tar.gz" },
+  bullets: { key: "resume-bullets-lora-v3.tar.gz", file: "resume-bullets-lora.tar.gz" },
+  prose: { key: "resume-prose-lora-v3.tar.gz", file: "resume-prose-lora.tar.gz" },
+  weave: { key: "resume-weave-lora-v3.tar.gz", file: "resume-weave-lora.tar.gz" },
+  skills: { key: "resume-skills-lora-v3.tar.gz", file: "resume-skills-lora.tar.gz" },
+  parser: { key: "resume-parser-lora-v3.tar.gz", file: "resume-parser-lora.tar.gz" },
+  tone: { key: "resume-tone-lora-v1.tar.gz", file: "resume-tone-lora.tar.gz" },
+  verify: { key: "resume-verify-lora-v1.tar.gz", file: "resume-verify-lora.tar.gz" },
 };
 
 let activeLoraKind = _hmr.activeLoraKind;
@@ -106,18 +109,22 @@ async function ensureLoraCached(eng, kind) {
   if (!cfg || !eng?.storage) return undefined;
   try {
     if (!(await eng.storage.has(cfg.key))) {
-      const resp = await fetch(cfg.url);
-      if (resp.ok) {
+      const base = import.meta.env?.BASE_URL || "/";
+      const urls = [`${base}lora/${cfg.file}`, `${LORA_RELEASE_BASE}/${cfg.file}`];
+      for (const url of urls) {
+        const resp = await fetch(url).catch(() => null);
+        if (!resp?.ok) continue;
         let bytes = new Uint8Array(await resp.arrayBuffer());
         // Vite serves .tar.gz with `Content-Encoding: gzip`, so fetch() transparently gunzips to raw .tar.
         if (!(bytes.byteLength > 2 && bytes[0] === 0x1f && bytes[1] === 0x8b)) {
           if (isTarArchive(bytes)) {
             bytes = await gzipBytes(bytes);
           } else {
-            return undefined;
+            continue;
           }
         }
         await eng.storage.put(cfg.key, bytes);
+        break;
       }
     }
     if (await eng.storage.has(cfg.key)) return cfg.key;

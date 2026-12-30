@@ -1,6 +1,49 @@
+import fs from "node:fs";
+import path from "node:path";
 import { defineConfig } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { extractJdFromHtml, isHttpUrl } from "./src/lib/jdHtmlParser.js";
+
+const LORA_RELEASE_BASE = "https://github.com/oniya-labs/oniya-folio/releases/download/v0.1.0-loras";
+
+function loraProxyPlugin() {
+  const handler = async (req, res, next) => {
+    const cleanUrl = (req.url || "").split("?")[0];
+    if (!cleanUrl.startsWith("/lora/")) return next();
+    const file = path.basename(cleanUrl);
+    if (!file.endsWith(".tar.gz")) return next();
+    const localPath = path.resolve("public/lora", file);
+    if (fs.existsSync(localPath)) return next();
+
+    try {
+      const upstream = await fetch(`${LORA_RELEASE_BASE}/${file}`, {
+        redirect: "follow",
+        signal: AbortSignal.timeout(30000),
+      });
+      if (!upstream.ok) {
+        res.statusCode = upstream.status;
+        return res.end("Failed to fetch LoRA release asset.");
+      }
+      const buf = Buffer.from(await upstream.arrayBuffer());
+      res.statusCode = 200;
+      res.setHeader("Content-Type", "application/gzip");
+      res.setHeader("Cache-Control", "public, max-age=86400");
+      res.end(buf);
+    } catch (err) {
+      res.statusCode = 502;
+      res.end(err?.message || "Failed to fetch LoRA release asset.");
+    }
+  };
+  return {
+    name: "oniya-lora-proxy",
+    configureServer(server) {
+      server.middlewares.use(handler);
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(handler);
+    },
+  };
+}
 
 function fetchJdPlugin() {
   const handler = async (req, res, next) => {
@@ -73,7 +116,8 @@ function fetchJdPlugin() {
 }
 
 export default defineConfig({
-  plugins: [svelte(), fetchJdPlugin()],
+  base: process.env.VITE_BASE || "/",
+  plugins: [svelte(), fetchJdPlugin(), loraProxyPlugin()],
   server: {
     headers: {
       "Cross-Origin-Opener-Policy": "same-origin",
