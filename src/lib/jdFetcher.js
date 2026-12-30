@@ -35,22 +35,39 @@ export async function fetchJobFromUrl(rawUrl) {
     }
   }
 
-  // Fallback to direct fetch when running as static bundle without middleware
-  let direct;
+  // Fallback 1: direct fetch when running as static bundle without middleware
   try {
-    direct = await fetch(url);
+    const direct = await fetch(url);
+    if (direct.ok) {
+      const body = await direct.text();
+      const ct = direct.headers.get("content-type") || "";
+      if (ct.includes("text/plain") || ct.includes("text/markdown")) {
+        return { title: "", text: body.trim(), url };
+      }
+      const extracted = extractJdFromHtml(body, url);
+      if (extracted?.text?.trim()) return extracted;
+    }
   } catch {
-    throw new Error(
-      "Could not fetch URL from static hosting (blocked by the site's CORS policy). Paste the job description text below, or run locally with npm run dev."
-    );
+    // Blocked by CORS — fall through to CORS-enabled reader fallback
   }
-  if (!direct.ok) {
-    throw new Error(`Could not fetch URL (HTTP ${direct.status}). Paste the job text instead.`);
+
+  // Fallback 2: CORS-enabled reader fallback for static hosting (e.g. GitHub Pages)
+  try {
+    const readerRes = await fetch(`https://r.jina.ai/${url}`);
+    if (readerRes.ok) {
+      const raw = await readerRes.text();
+      const titleMatch = raw.match(/^Title:\s*(.+)$/m);
+      const mdIdx = raw.indexOf("Markdown Content:");
+      const text = (mdIdx >= 0 ? raw.slice(mdIdx + "Markdown Content:".length) : raw).trim();
+      if (text) {
+        return { title: titleMatch?.[1]?.trim() || "", text, url };
+      }
+    }
+  } catch {
+    // Ignore and surface clear guidance below
   }
-  const body = await direct.text();
-  const ct = direct.headers.get("content-type") || "";
-  if (ct.includes("text/plain") || ct.includes("text/markdown")) {
-    return { title: "", text: body.trim(), url };
-  }
-  return extractJdFromHtml(body, url);
+
+  throw new Error(
+    "Could not fetch URL from static hosting (blocked by site or network). Paste the job description text below, or run locally with npm run dev."
+  );
 }
