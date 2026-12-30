@@ -36,7 +36,14 @@ export async function fetchJobFromUrl(rawUrl) {
   }
 
   // Fallback to direct fetch when running as static bundle without middleware
-  const direct = await fetch(url);
+  let direct;
+  try {
+    direct = await fetch(url);
+  } catch {
+    throw new Error(
+      "Could not fetch URL from static hosting (blocked by the site's CORS policy). Paste the job description text below, or run locally with npm run dev."
+    );
+  }
   if (!direct.ok) {
     throw new Error(`Could not fetch URL (HTTP ${direct.status}). Paste the job text instead.`);
   }
