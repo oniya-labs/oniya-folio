@@ -116,7 +116,7 @@ export async function getMinkStatus(tierId = "mink-1.5b", backendPref = "gpu") {
 const LORA_RELEASE_BASE = "https://github.com/oniya-labs/oniya-folio/releases/download/v0.1.0-loras";
 
 const LORA_CONFIGS = {
-  summary: { key: "resume-summary-lora-v11.tar.gz", file: "resume-summary-lora.tar.gz" },
+  summary: { key: "resume-summary-lora-v12.tar.gz", file: "resume-summary-lora.tar.gz" },
   headline: { key: "resume-headline-lora-v3.tar.gz", file: "resume-headline-lora.tar.gz" },
   score: { key: "resume-score-lora-v3.tar.gz", file: "resume-score-lora.tar.gz" },
   bullets: { key: "resume-bullets-lora-v6.tar.gz", file: "resume-bullets-lora.tar.gz" },
