@@ -717,7 +717,54 @@ export async function enhanceWithMink({
     }
   );
 
-  const cleaned = cleanMinkOutput(fullText, sectionType, experienceFormat);
+  let cleaned = cleanMinkOutput(fullText, sectionType, experienceFormat);
+
+  if (sectionType === "summary" && typeof cleaned === "string") {
+    const isCutOff = (s) => {
+      const t = s.trim();
+      if (!t) return true;
+      if (!/[.!?]$/.test(t)) return true;
+      if (effectiveMode !== "grammar" && t.length < 110) return true;
+      return false;
+    };
+    if (isCutOff(cleaned) && !signal?.aborted) {
+      let retryText = "";
+      let retryTokens = 0;
+      onProgress?.({ stage: "generating", pct: 50, label: `Refining with ${disp}${modeTag}...`, preview: cleaned });
+      await runMinkChat(
+        eng,
+        {
+          systemPrompt,
+          userPrompt: prompt,
+          maxTokens: 250,
+          temperature: 0.35,
+          repeatPenalty: 1.08,
+          signal,
+        },
+        (tok) => {
+          retryText += tok;
+          retryTokens += 1;
+          onProgress?.({
+            stage: "generating",
+            pct: Math.min(95, Math.round((retryTokens / 140) * 100)),
+            label: `Refining with ${disp}${modeTag} (${retryTokens} tokens)...`,
+            preview: retryText,
+          });
+          onToken?.(retryText);
+        }
+      );
+      const retryCleaned = cleanMinkOutput(retryText, sectionType, experienceFormat);
+      if (retryCleaned && (!isCutOff(retryCleaned) || retryCleaned.length > cleaned.length)) {
+        cleaned = retryCleaned;
+      }
+    }
+    if (!/[.!?]$/.test(cleaned)) {
+      const lastPeriod = cleaned.lastIndexOf(".");
+      if (lastPeriod >= 40) {
+        cleaned = cleaned.slice(0, lastPeriod + 1).trim();
+      }
+    }
+  }
   if (sectionType === "headline" && typeof cleaned === "string") {
     const looksBad =
       !cleaned
