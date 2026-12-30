@@ -223,33 +223,59 @@ function writeJsonl(filename, rows) {
   console.log(`Wrote ${unique.length} unique rows -> data/${filename}`);
 }
 
-// 1. resume-summary-lora.jsonl (800+ examples: polish + Complete rewrite)
+// 1. resume-summary-lora.jsonl (850 examples: polish + Complete rewrite, strictly grounded in prompt facts)
 function buildSummaryDataset() {
   const sys =
     "Write a 3-sentence third-person resume summary in plain text. Never mention Nio Mink, never use pronouns (I, me, my, we, our, you, your), never use colons or bullets, and never invent facts.";
   const rows = [];
-  const verbs = ["architecting", "designing", "leading", "scaling", "delivering", "building"];
+  const s1Openers = [
+    (role, years, rolesStr, companiesStr) =>
+      `${role} with ${years} years of experience, including ${rolesStr}.`,
+    (role, years, rolesStr, companiesStr) =>
+      `${role} with ${years} years of experience across engineering and leadership roles at ${companiesStr}.`,
+    (role, years, rolesStr, companiesStr) =>
+      `Experienced ${role} with ${years} years of progressive delivery across ${companiesStr}, most recently serving as ${rolesStr.split(", ")[0]}.`,
+    (role, years, rolesStr, companiesStr) =>
+      `Results-driven ${role} bringing ${years} years of experience across ${companiesStr}, spanning ${rolesStr}.`,
+  ];
+  const s2Openers = [
+    (skills) => `Core technical expertise spans ${skills}.`,
+    (skills) => `Brings hands-on proficiency across ${skills}.`,
+    (skills) => `Technical background encompasses ${skills}, with a focus on scalable systems and clean architecture.`,
+    (skills) => `Specializes in ${skills} to deliver reliable production platforms.`,
+  ];
+  const s3Projects = [
+    (projs) => `Creator and builder of open-source projects including ${projs}.`,
+    (projs) => `Author of open-source developer tools such as ${projs}.`,
+    (projs) => `Built and maintains open-source tooling including ${projs}.`,
+  ];
+  const s3NoProjects = [
+    "Partners with cross-functional teams to align architecture with long-term product and operational goals.",
+    "Known for pragmatic technical trade-offs, mentoring engineers, and shipping maintainable systems.",
+    "Combines systems thinking with hands-on delivery to guide teams from design through production.",
+  ];
 
   for (let i = 0; i < 850; i++) {
     const p = PERSONAS[i % PERSONAS.length];
     const targetRole = pick(TARGET_ROLES);
     const jdSkills = pick(JD_SKILL_POOLS);
     const candSkills = sample(p.skills, Math.min(8, p.skills.length));
-    const roleList = p.roles.map((r) => `${r.title} at ${r.company}`).join("; ");
-    const projNames = p.projects.map((pr) => `${pr.name} (${pr.desc.split(" ").slice(0, 6).join(" ")})`).join("; ");
+    const rolesWithCompany = p.roles.map((r) => `${r.title} at ${r.company}`);
+    const rolesStr = rolesWithCompany.join(", ");
+    const companiesStr = p.roles.map((r) => r.company).join(", ");
+    const projList = p.projects.map((x) => x.name).join(", ");
     const extra = pick(CUSTOM_INSTRUCTIONS);
     const completeRewrite = i % 2 === 1;
-    const verb = pick(verbs);
 
     const syntheticDraft = [
-      `${p.role} with ${p.years} years of experience across ${roleList}.`,
+      `${p.role} with ${p.years} years of experience across ${rolesStr}.`,
       `Core technical expertise spans ${candSkills.join(", ")}.`,
-      p.projects.length ? `Creator and builder of open-source projects including ${p.projects.map((x) => x.name).join(", ")}.` : "",
+      projList ? `Creator and builder of open-source projects including ${projList}.` : "",
     ].filter(Boolean).join(" ");
 
     const rawOriginal = completeRewrite
       ? syntheticDraft
-      : `I am a ${p.role.toLowerCase()} with ${p.years} years of experience ${verb} ${p.domain}. My background includes ${p.roles[0].title} at ${p.roles[0].company}${p.roles[1] ? ` and ${p.roles[1].title} at ${p.roles[1].company}` : ""}.`;
+      : `I am a ${p.role.toLowerCase()} with ${p.years} years of experience, having worked as ${rolesStr}. My core skills include ${candSkills.join(", ")}.${projList ? ` I created open-source projects including ${projList}.` : ""}`;
 
     const userParts = [
       `Target Role: ${targetRole} | Target Skills: ${jdSkills.slice(0, 4).join(", ")}`,
@@ -260,11 +286,11 @@ function buildSummaryDataset() {
       "Resume Summary:",
     ].filter((x) => x !== "");
 
-    const s1 = `${p.role} with ${p.years} years of experience ${verb} ${p.domain} across ${p.roles.map((r) => r.company).join(", ")}.`;
-    const s2 = `Combines ${candSkills.slice(0, 4).join(", ")} expertise with hands-on delivery of ${p.roles[0].bullet.replace(/\.$/, "").toLowerCase()}.`;
-    const s3 = p.projects.length
-      ? `Creator of open-source tools including ${p.projects.map((x) => x.name).join(", ")}, driving engineering velocity, reliability, and maintainability.`
-      : `Partners with cross-functional stakeholders to align technical architecture with measurable product and operational outcomes.`;
+    const s1 = s1Openers[i % s1Openers.length](p.role, p.years, rolesStr, companiesStr);
+    const s2 = s2Openers[(i + 1) % s2Openers.length](candSkills.slice(0, 6).join(", "));
+    const s3 = projList
+      ? s3Projects[i % s3Projects.length](projList)
+      : s3NoProjects[i % s3NoProjects.length];
 
     rows.push({
       messages: [
