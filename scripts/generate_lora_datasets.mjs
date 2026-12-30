@@ -39,16 +39,16 @@ const PERSONAS = [
     years: "13+",
     skills: ["TypeScript", "Rust", "Go", "Node.js", "PostgreSQL", "System Design", "Technical Leadership", "Docker", "Kubernetes", "REST APIs"],
     roles: [
-      { title: "Head, IT Asset and Inventory Development", company: "Wing Bank", bullet: "Led architecture and delivery of an enterprise CMDB portal and Access Management System (AMS)." },
-      { title: "Head of Digital Banking", company: "Cambodia Asia Bank", bullet: "Spearheaded native Swift mobile banking architecture and core digital channels." },
-      { title: "Deputy Head of Digital Banking", company: "Hattha Bank", bullet: "Directed digital transformation initiatives across mobile and web banking platforms." },
-      { title: "Senior IT Project Manager", company: "Pathmazing Inc", bullet: "Delivered cross-border mobile and web platforms with Bakong and UnionPay integrations." },
+      { title: "Head, IT Asset and Inventory Platforms", company: "Kestrel Financial", bullet: "Led architecture and delivery of an enterprise CMDB portal and Access Management System (AMS)." },
+      { title: "Head of Digital Channels", company: "Pacific Clearing Corp", bullet: "Spearheaded native Swift mobile banking architecture and core digital channels." },
+      { title: "Deputy Head of Digital Engineering", company: "MetroPay Systems", bullet: "Directed digital transformation initiatives across mobile and web platforms." },
+      { title: "Senior Technical Project Manager", company: "Apex Digital Solutions", bullet: "Delivered cross-border mobile and web payment integrations at scale." },
     ],
     projects: [
-      { name: "NioXS", desc: "OpenAI-compatible Rust AI gateway routing tasks through specialist roles and MCP servers" },
-      { name: "NioCM", desc: "Multi-desk terminal command center built with Rust, Vue 3, and Tauri v2" },
-      { name: "Oniya", desc: "Polyglot agent-native UI framework with a Go CLI and MCP validation server" },
-      { name: "Oniya Browser", desc: "Ephemeral WebGPU-accelerated Chromium browser built with Rust and CEF" },
+      { name: "TaskGrid", desc: "Open-source Rust AI gateway routing tasks through specialist roles and MCP servers" },
+      { name: "ShellDock", desc: "Multi-pane terminal workspace built with Rust, Vue 3, and Tauri" },
+      { name: "AgentKit", desc: "Polyglot agent-native UI framework with a Go CLI and validation server" },
+      { name: "RenderBox", desc: "WebGPU-accelerated headless browser runtime built with Rust" },
     ],
     acronyms: ["CMDB", "AMS", "MCP", "RBAC"],
   },
@@ -496,23 +496,23 @@ function buildBulletsDataset() {
 
   const bulletTemplates = [
     {
-      role: "Head, IT Asset and Inventory Development at Wing Bank",
-      input: ["- Leading development of a CMDB portal and an Access Management System for the bank."],
+      role: "Head, IT Asset and Inventory Platforms at Kestrel Financial",
+      input: ["- Leading development of a CMDB portal and an Access Management System for the enterprise."],
       custom: "1. Leading a development team to build CMDB project. 2. Using django, python, vue and along with postgress. 3. Alignment with stakeholder on implementation, inventory and compliance. 4. Architect the project end-to-end with E2E and Agentic AI testing.",
       output: [
         "- Led an engineering team to architect and deliver the enterprise CMDB portal and Access Management System (AMS) end-to-end.",
         "- Built full-stack services using Python, Django, Vue.js, and PostgreSQL with automated E2E and Agentic AI testing workflows.",
-        "- Aligned with banking stakeholders on IT asset inventory governance, access controls, and regulatory compliance standards.",
+        "- Aligned with enterprise stakeholders on IT asset inventory governance, access controls, and regulatory compliance standards.",
       ],
     },
     {
-      role: "Head of Digital Banking at Cambodia Asia Bank",
-      input: ["- Spearheaded the architecture and development of the bank's mobile digital application using Swift."],
+      role: "Head of Digital Channels at Pacific Clearing Corp",
+      input: ["- Spearheaded the architecture and development of the mobile digital application using Swift."],
       custom: "emphasize serverless AWS Lambda and MongoDB Atlas scalability",
       output: [
-        "- Architected and delivered the flagship native Swift and Kotlin mobile banking application with modern Compose UI and SwiftUI.",
+        "- Architected and delivered the flagship native Swift and Kotlin mobile application with modern Compose UI and SwiftUI.",
         "- Engineered serverless backend integrations on AWS Lambda and MongoDB Atlas to sustain high transaction throughput.",
-        "- Directed the Digital Banking department across mobile, web, and core banking channels.",
+        "- Directed the Digital Channels department across mobile, web, and core platform services.",
       ],
     },
     {
@@ -583,10 +583,10 @@ function buildBulletsDataset() {
 function buildVerifyDataset() {
   const sys = "Fix grammar, remove pronouns and colon labels, preserve all real facts, and output plain text only.";
   const pairs = [
-    ["I am Nio Mink, a seasoned engineer. I have 13 years of experience building CMDB systems at Wing Bank.", "Seasoned software engineer with 13 years of experience architecting and delivering enterprise CMDB systems at Wing Bank."],
+    ["I am a seasoned engineer. I have 13 years of experience building CMDB systems at Kestrel Financial.", "Seasoned software engineer with 13 years of experience architecting and delivering enterprise CMDB systems at Kestrel Financial."],
     ["Staff Engineer with over 10 years experience. I am responsible for leading teams and we use Rust and TypeScript.", "Staff software engineer with extensive experience leading engineering teams and delivering production systems in Rust and TypeScript."],
     ["Certainly! Here is the rewritten summary: As a developer, I built mobile apps in Swift and Kotlin.", "Software engineer experienced in building native iOS and Android applications using Swift and Kotlin."],
-    ["My skills include TypeScript, Go, Rust, and more. Furthermore, I led digital banking at Cambodia Asia Bank.", "Directed digital banking engineering at Cambodia Asia Bank, applying TypeScript, Go, and Rust across web and backend platforms."],
+    ["My skills include TypeScript, Go, Rust, and more. Furthermore, I led digital channels at Pacific Clearing Corp.", "Directed digital channel engineering at Pacific Clearing Corp, applying TypeScript, Go, and Rust across web and backend platforms."],
   ];
   const rows = [];
   for (let i = 0; i < 320; i++) {
