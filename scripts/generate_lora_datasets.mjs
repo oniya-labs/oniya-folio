@@ -302,35 +302,42 @@ function buildSummaryDataset() {
     });
   }
 
-  // Part B: 900 Raw Facts -> Varied Freeform Summary (Complete rewrite without pre-written draft)
+  // Part B: 1500 Raw Facts -> Highly Varied Freeform Summary (combinatorial structures, zero duplicate employer mentions)
   const flavorSets = [
     ["executive", "leadership"],
     ["architecture", "handson"],
     ["opensource", "ai"],
+    ["opensource", "leadership"],
+    ["opensource", "executive", "architecture"],
     ["impact", "product"],
     ["concise", "ats"],
     ["no-employers", "architecture"],
     ["no-employers", "leadership", "concise"],
+    ["no-employers", "opensource", "handson"],
     ["executive", "architecture", "opensource"],
     ["leadership", "product", "impact"],
     ["handson", "ai", "opensource"],
+    ["ats", "impact", "leadership"],
   ];
 
-  for (let i = 0; i < 900; i++) {
+  for (let i = 0; i < 1500; i++) {
     const p = PERSONAS[i % PERSONAS.length];
     const roleTitle = pick(roleVariants(p));
     const targetRole = pick(TARGET_ROLES);
     const jdSkills = pick(JD_SKILL_POOLS);
     const candSkills = sample(p.skills, Math.min(8, p.skills.length));
     const rolesWithCompany = p.roles.map((r) => `${r.title} at ${r.company}`);
+    const priorRolesWithCompany = rolesWithCompany.slice(1, 3);
     const rolesStr = rolesWithCompany.join("; ");
     const companiesStr = p.roles.map((r) => r.company).join(", ");
     const projNames = p.projects.map((x) => x.name).join(", ");
     const fl = flavorSets[i % flavorSets.length];
     const omitEmployers = fl.includes("no-employers");
     const isConcise = fl.includes("concise");
+    const hasOpenSource = Boolean(projNames) && (fl.includes("opensource") || i % 3 === 0);
     const extra = i % 3 === 0 ? pick(CUSTOM_INSTRUCTIONS) : "";
     const topSkills = candSkills.slice(0, 5).join(", ");
+    const focusSkills = candSkills.slice(0, 3).join(", ");
 
     const userLines = [
       `Target Role: ${targetRole} | Target Skills: ${jdSkills.slice(0, 4).join(", ")}`,
@@ -349,25 +356,95 @@ function buildSummaryDataset() {
     ].filter((x) => x !== "");
 
     let assistantText = "";
-    const focusSkills = candSkills.slice(0, 3).join(", ");
+    const variant = i % 10;
+
     if (omitEmployers) {
-      if (isConcise) {
-        assistantText = `${roleTitle} with ${p.years} years of experience leading engineering teams and architecting scalable production systems. Deep expertise in ${topSkills}${projNames ? `, alongside creating open-source tools including ${projNames}` : ""}.`;
-      } else {
-        assistantText = `Seasoned ${roleTitle} bringing ${p.years} years of experience driving technical strategy, team leadership, and resilient system architecture. Combines hands-on engineering across ${topSkills} with end-to-end delivery of mission-critical platforms. ${projNames ? `Creator of open-source developer tooling including ${projNames}.` : `Focused on ${focusSkills} and aligning technical trade-offs with business outcomes.`}`;
-      }
-    } else if (fl.includes("opensource") && !fl.includes("leadership")) {
-      assistantText = `${projNames ? `Builder of open-source developer tooling including ${projNames}, backed by ${p.years} years of experience as ${roleTitle}` : `Hands-on ${roleTitle} with ${p.years} years of experience`} across ${companiesStr}. Specializes in ${topSkills}, turning complex requirements into maintainable production software. Prior leadership and delivery roles include ${rolesWithCompany.slice(0, 2).join(" and ")}.`;
-    } else if (fl.includes("architecture")) {
-      assistantText = `Systems-focused ${roleTitle} with ${p.years} years of experience designing scalable architectures across ${companiesStr}. Leverages ${topSkills} to balance delivery speed with long-term maintainability across production platforms. ${projNames ? `Author of open-source projects including ${projNames}.` : `Guides engineering teams through high-stakes architectural decisions across ${focusSkills}.`}`;
-    } else if (fl.includes("impact")) {
-      assistantText = `Results-driven ${roleTitle} with ${p.years} years of experience delivering high-reliability platforms across ${companiesStr}, including ${rolesWithCompany.slice(0, 2).join(" and ")}. Applies ${topSkills} to accelerate engineering velocity and ship customer-facing systems at scale. ${projNames ? `Built open-source tools such as ${projNames} to streamline developer workflows.` : `Partners closely with product and business stakeholders to deliver measurable outcomes using ${focusSkills}.`}`;
-    } else if (fl.includes("handson")) {
-      assistantText = `Hands-on ${roleTitle} with ${p.years} years of experience building and scaling software at ${companiesStr}. Writes production code across ${topSkills} while guiding architectural standards and delivery quality. ${projNames ? `Created open-source projects including ${projNames}.` : `Drives pragmatic engineering execution across ${focusSkills}.`}`;
-    } else if (isConcise) {
-      assistantText = `${roleTitle} with ${p.years} years of experience across ${companiesStr}, specializing in ${topSkills}. ${projNames ? `Creator of open-source projects including ${projNames}.` : `Focused on ${focusSkills} and engineering leadership.`}`;
+      const noEmpOpeners = [
+        `${roleTitle} with ${p.years} years of experience leading engineering teams and architecting scalable production systems.`,
+        `With ${p.years} years of software engineering and leadership experience, guides teams from architecture through production delivery.`,
+        `Seasoned ${roleTitle} bringing ${p.years} years of hands-on delivery across distributed platforms and technical strategy.`,
+        `Engineering leader and ${roleTitle} with ${p.years} years of experience turning complex product requirements into resilient software.`,
+      ];
+      const noEmpMids = [
+        `Deep technical expertise spans ${topSkills}.`,
+        `Applies ${topSkills} to balance delivery velocity, security, and long-term maintainability.`,
+        `Combines hands-on engineering across ${topSkills} with pragmatic architectural standards.`,
+      ];
+      const noEmpEnds = hasOpenSource
+        ? [
+            `Creator and maintainer of open-source tools including ${projNames}.`,
+            `Active open-source builder behind ${projNames}.`,
+          ]
+        : [
+            `Known for mentoring engineers and aligning technical trade-offs across ${focusSkills} with business outcomes.`,
+            `Partners with product and engineering stakeholders to ship durable systems built on ${focusSkills}.`,
+          ];
+      assistantText = isConcise
+        ? `${pick(noEmpOpeners)} ${pick(noEmpMids)}${hasOpenSource ? ` ${pick(noEmpEnds)}` : ""}`
+        : `${pick(noEmpOpeners)} ${pick(noEmpMids)} ${pick(noEmpEnds)}`;
+    } else if (hasOpenSource && variant < 3) {
+      // Lead with open-source + years/role, mention companies ONCE
+      const osOpeners = [
+        `Creator of open-source developer tooling including ${projNames}, backed by ${p.years} years of engineering leadership as ${roleTitle} across ${companiesStr}.`,
+        `Builder behind open-source projects such as ${projNames}, bringing ${p.years} years of experience across ${companiesStr}.`,
+        `${roleTitle} and open-source author of ${projNames} with ${p.years} years of experience delivering production platforms at ${companiesStr}.`,
+      ];
+      const osMids = [
+        `Core technical stack spans ${topSkills}.`,
+        `Specializes in ${topSkills} to build fast, maintainable systems from prototype to production.`,
+        `Pairs hands-on coding in ${topSkills} with clear architectural ownership and team mentorship.`,
+      ];
+      assistantText = isConcise
+        ? `${pick(osOpeners)} ${pick(osMids)}`
+        : `${pick(osOpeners)} ${pick(osMids)} Drives pragmatic engineering execution and reliable delivery across ${focusSkills}.`;
+    } else if (variant === 3 || variant === 4) {
+      // Lead with years + skills, then mention roles/companies ONCE
+      const stackOpeners = [
+        `Bringing ${p.years} years of experience across ${topSkills}, currently serving as ${rolesWithCompany[0]}.`,
+        `With ${p.years} years of hands-on delivery in ${topSkills}, leads technical architecture and execution as ${roleTitle}.`,
+      ];
+      const stackMids = priorRolesWithCompany.length
+        ? `Previous leadership and engineering roles include ${priorRolesWithCompany.join(" and ")}.`
+        : `Delivered mission-critical software platforms at ${companiesStr}.`;
+      const stackEnds = hasOpenSource
+        ? `Also built and maintains open-source tools including ${projNames}.`
+        : `Focuses on system reliability, clean architecture, and mentoring engineering teams.`;
+      assistantText = isConcise
+        ? `${pick(stackOpeners)} ${stackMids}`
+        : `${pick(stackOpeners)} ${stackMids} ${stackEnds}`;
+    } else if (variant === 5 || variant === 6) {
+      // Architecture / Impact opener, mention companies ONCE
+      const archOpeners = [
+        `Systems-focused ${roleTitle} with ${p.years} years of experience designing scalable architectures across ${companiesStr}.`,
+        `Engineering leader and ${roleTitle} with ${p.years} years of experience shipping high-reliability platforms at ${companiesStr}.`,
+        `Hands-on ${roleTitle} bringing ${p.years} years of technical delivery across ${companiesStr}.`,
+      ];
+      const archMids = [
+        `Leverages ${topSkills} to accelerate engineering velocity while keeping production systems maintainable.`,
+        `Writes production code across ${topSkills} and guides cross-functional teams on architectural trade-offs.`,
+        `Applies ${topSkills} to turn ambiguous product goals into resilient, observable services.`,
+      ];
+      const archEnds = hasOpenSource
+        ? `Author of open-source projects including ${projNames}.`
+        : `Partners closely with product and business stakeholders to deliver measurable operational impact.`;
+      assistantText = isConcise
+        ? `${pick(archOpeners)} ${pick(archMids)}`
+        : `${pick(archOpeners)} ${pick(archMids)} ${archEnds}`;
     } else {
-      assistantText = `Accomplished ${roleTitle} with ${p.years} years of progressive leadership and hands-on engineering across ${companiesStr}, spanning ${rolesWithCompany.slice(0, 3).join(", ")}. Bridges strategic technical direction with execution across ${topSkills}. ${projNames ? `Creator and maintainer of open-source tooling including ${projNames}.` : `Committed to mentoring engineering teams and delivering durable software across ${focusSkills}.`}`;
+      // Executive / Leadership opener with prior roles cleanly separated (never repeating Sentence 1's companies)
+      const execOpeners = [
+        `${roleTitle} with ${p.years} years of progressive engineering leadership and hands-on delivery.`,
+        `Strategic ${roleTitle} bringing ${p.years} years of experience scaling engineering teams and production platforms.`,
+        `Delivery-focused ${roleTitle} with ${p.years} years of experience bridging technical strategy and execution.`,
+      ];
+      const execMids = [
+        `Track record spans ${rolesWithCompany.slice(0, 3).join(", ")}.`,
+        `Led software architecture and delivery across ${companiesStr}.`,
+      ];
+      const execEnds = hasOpenSource
+        ? `Technical depth covers ${topSkills}, alongside creating open-source tooling including ${projNames}.`
+        : `Core strengths span ${topSkills}, technical governance, and mentoring high-performing teams.`;
+      assistantText = `${pick(execOpeners)} ${pick(execMids)} ${execEnds}`;
     }
 
     rows.push({
