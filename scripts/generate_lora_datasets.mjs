@@ -223,7 +223,7 @@ function writeJsonl(filename, rows) {
   console.log(`Wrote ${unique.length} unique rows -> data/${filename}`);
 }
 
-// 1. resume-summary-lora.jsonl (850 examples: polish + Complete rewrite, strictly grounded in prompt facts)
+// 1. resume-summary-lora.jsonl (950 examples: polish + Raw Facts Complete rewrite, strictly grounded in prompt facts)
 function buildSummaryDataset() {
   const sys =
     "Write a 3-sentence third-person resume summary in plain text. Never mention Nio Mink, never use pronouns (I, me, my, we, our, you, your), never use colons or bullets, and never invent facts.";
@@ -255,7 +255,8 @@ function buildSummaryDataset() {
     "Combines systems thinking with hands-on delivery to guide teams from design through production.",
   ];
 
-  for (let i = 0; i < 850; i++) {
+  // Part A: 450 Original Summary -> Polished Summary
+  for (let i = 0; i < 450; i++) {
     const p = PERSONAS[i % PERSONAS.length];
     const targetRole = pick(TARGET_ROLES);
     const jdSkills = pick(JD_SKILL_POOLS);
@@ -265,23 +266,14 @@ function buildSummaryDataset() {
     const companiesStr = p.roles.map((r) => r.company).join(", ");
     const projList = p.projects.map((x) => x.name).join(", ");
     const extra = pick(CUSTOM_INSTRUCTIONS);
-    const completeRewrite = i % 2 === 1;
 
-    const syntheticDraft = [
-      `${p.role} with ${p.years} years of experience across ${rolesStr}.`,
-      `Core technical expertise spans ${candSkills.join(", ")}.`,
-      projList ? `Creator and builder of open-source projects including ${projList}.` : "",
-    ].filter(Boolean).join(" ");
-
-    const rawOriginal = completeRewrite
-      ? syntheticDraft
-      : `I am a ${p.role.toLowerCase()} with ${p.years} years of experience, having worked as ${rolesStr}. My core skills include ${candSkills.join(", ")}.${projList ? ` I created open-source projects including ${projList}.` : ""}`;
+    const rawOriginal = `I am a ${p.role.toLowerCase()} with ${p.years} years of experience, having worked as ${rolesStr}. My core skills include ${candSkills.join(", ")}.${projList ? ` I created open-source projects including ${projList}.` : ""}`;
 
     const userParts = [
       `Target Role: ${targetRole} | Target Skills: ${jdSkills.slice(0, 4).join(", ")}`,
       `Original Summary: ${rawOriginal}`,
       extra ? `Custom Instruction: ${extra}` : "",
-      `Rewrite Original Summary as one cohesive third-person resume paragraph preserving all company names, years, and project names.${extra ? ` Focus: ${extra}.` : ""}`,
+      `Rewrite Original Summary into a polished, executive-toned third-person resume paragraph preserving all company names, role titles, years, and project names.${extra ? ` Focus: ${extra}.` : ""}`,
       "",
       "Resume Summary:",
     ].filter((x) => x !== "");
@@ -300,6 +292,78 @@ function buildSummaryDataset() {
       ],
     });
   }
+
+  // Part B: 500 Raw Facts -> Varied Freeform Summary (Complete rewrite without pre-written draft)
+  const flavorSets = [
+    ["executive", "leadership"],
+    ["architecture", "handson"],
+    ["opensource", "ai"],
+    ["impact", "product"],
+    ["concise", "ats"],
+    ["no-employers", "architecture"],
+    ["no-employers", "leadership", "concise"],
+    ["executive", "architecture", "opensource"],
+  ];
+
+  for (let i = 0; i < 500; i++) {
+    const p = PERSONAS[i % PERSONAS.length];
+    const targetRole = pick(TARGET_ROLES);
+    const jdSkills = pick(JD_SKILL_POOLS);
+    const candSkills = sample(p.skills, Math.min(8, p.skills.length));
+    const rolesWithCompany = p.roles.map((r) => `${r.title} at ${r.company}`);
+    const rolesStr = rolesWithCompany.join("; ");
+    const companiesStr = p.roles.map((r) => r.company).join(", ");
+    const projDigest = p.projects.map((x) => `${x.name} (${x.desc})`).join("; ");
+    const projNames = p.projects.map((x) => x.name).join(", ");
+    const fl = flavorSets[i % flavorSets.length];
+    const omitEmployers = fl.includes("no-employers");
+    const isConcise = fl.includes("concise");
+    const extra = i % 3 === 0 ? pick(CUSTOM_INSTRUCTIONS) : "";
+    const topSkills = candSkills.slice(0, 5).join(", ");
+
+    const userLines = [
+      `Target Role: ${targetRole} | Target Skills: ${jdSkills.slice(0, 4).join(", ")}`,
+      `Candidate Role: ${p.role}`,
+      `Experience Years: ${p.years}`,
+      !omitEmployers ? `Roles: ${rolesStr}` : "",
+      `Skills: ${candSkills.join(", ")}`,
+      projDigest ? `Projects: ${projDigest}` : "",
+      `Requested Tone: executive`,
+      `Requested Flavors: ${fl.join(", ")}`,
+      extra ? `Custom Instruction: ${extra}` : "",
+      `Write a cohesive, polished executive-toned third-person resume summary from these raw profile facts${omitEmployers ? " without listing employer names" : ""}.`,
+      "",
+      "Resume Summary:",
+    ].filter((x) => x !== "");
+
+    let assistantText = "";
+    if (omitEmployers) {
+      if (isConcise) {
+        assistantText = `${p.role} with ${p.years} years of experience leading engineering teams and architecting scalable production systems. Deep expertise in ${topSkills}${projNames ? `, alongside creating open-source tools including ${projNames}` : ""}.`;
+      } else {
+        assistantText = `Seasoned ${p.role} bringing ${p.years} years of experience driving technical strategy, team leadership, and resilient system architecture. Combines hands-on engineering across ${topSkills} with end-to-end delivery of mission-critical platforms. ${projNames ? `Creator of open-source developer tooling including ${projNames}.` : "Known for mentoring engineers and aligning technical trade-offs with business outcomes."}`;
+      }
+    } else if (fl.includes("opensource") && !fl.includes("leadership")) {
+      assistantText = `${projNames ? `Builder of open-source developer tooling including ${projNames}, backed by ${p.years} years of experience as a ${p.role}` : `Hands-on ${p.role} with ${p.years} years of experience`} across ${companiesStr}. Specializes in ${topSkills}, turning complex requirements into maintainable production software. Holds prior leadership and delivery roles spanning ${rolesWithCompany.slice(0, 2).join(" and ")}.`;
+    } else if (fl.includes("architecture")) {
+      assistantText = `Systems-focused ${p.role} with ${p.years} years of experience designing scalable architectures across ${companiesStr}. Leverages ${topSkills} to balance delivery speed with long-term maintainability across web, mobile, and backend platforms. ${projNames ? `Author of open-source projects including ${projNames}.` : "Guides engineering teams through high-stakes architectural decisions and production rollouts."}`;
+    } else if (fl.includes("impact")) {
+      assistantText = `Results-driven ${p.role} with ${p.years} years of experience delivering high-reliability platforms across ${rolesWithCompany.slice(0, 3).join(", ")}. Applies ${topSkills} to accelerate engineering velocity and ship customer-facing systems at scale. ${projNames ? `Built open-source tools such as ${projNames} to streamline developer workflows.` : "Partners closely with product and business stakeholders to turn ambiguous goals into shipped systems."}`;
+    } else if (isConcise) {
+      assistantText = `${p.role} with ${p.years} years of experience across ${companiesStr}, specializing in ${topSkills}. ${projNames ? `Creator of open-source projects including ${projNames}.` : "Focused on scalable architecture and engineering leadership."}`;
+    } else {
+      assistantText = `Accomplished ${p.role} with ${p.years} years of progressive leadership and hands-on engineering across ${rolesWithCompany.join(", ")}. Bridges strategic technical direction with execution across ${topSkills}. ${projNames ? `Creator and maintainer of open-source tooling including ${projNames}.` : "Committed to mentoring engineering teams and delivering durable software."}`;
+    }
+
+    rows.push({
+      messages: [
+        { role: "system", content: sys },
+        { role: "user", content: userLines.join("\n") },
+        { role: "assistant", content: assistantText },
+      ],
+    });
+  }
+
   return rows;
 }
 

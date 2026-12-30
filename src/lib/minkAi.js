@@ -17,6 +17,20 @@ export const MINK_TIERS = [
   { id: "mink-1.5b", label: "Mink S (0.5B)", desc: "Local 0.5B model on WebGPU / WASM SIMD" },
 ];
 
+export const MINK_FLAVORS = [
+  { id: "executive", label: "Executive", prompt: "emphasize executive leadership, strategic direction, and cross-functional delivery" },
+  { id: "architecture", label: "Architecture", prompt: "emphasize system architecture, scalability, and technical trade-offs" },
+  { id: "leadership", label: "Leadership", prompt: "emphasize engineering leadership, team mentoring, and department ownership" },
+  { id: "impact", label: "Impact & Metrics", prompt: "emphasize measurable business impact, delivery outcomes, and production scale" },
+  { id: "handson", label: "Hands-On Coding", prompt: "emphasize hands-on engineering, code quality, and end-to-end technical execution" },
+  { id: "product", label: "Product & Delivery", prompt: "emphasize product thinking, stakeholder alignment, and shipping reliable systems" },
+  { id: "opensource", label: "Open Source", prompt: "highlight open-source developer tooling and engineering craft" },
+  { id: "ai", label: "AI & Tooling", prompt: "highlight AI systems, agentic tooling, and developer productivity" },
+  { id: "concise", label: "Concise", prompt: "keep concise, crisp, and high-signal" },
+  { id: "ats", label: "ATS-Friendly", prompt: "optimize with clear, ATS-friendly industry terminology" },
+  { id: "no-employers", label: "No Employers", prompt: "without mentioning employer or company names" },
+];
+
 export function minkDisplayName(tierId = "mink-1.5b") {
   return MINK_TIERS.find((t) => t.id === tierId)?.label || "Mink S (0.5B)";
 }
@@ -102,7 +116,7 @@ export async function getMinkStatus(tierId = "mink-1.5b", backendPref = "gpu") {
 const LORA_RELEASE_BASE = "https://github.com/oniya-labs/oniya-folio/releases/download/v0.1.0-loras";
 
 const LORA_CONFIGS = {
-  summary: { key: "resume-summary-lora-v8.tar.gz", file: "resume-summary-lora.tar.gz" },
+  summary: { key: "resume-summary-lora-v9.tar.gz", file: "resume-summary-lora.tar.gz" },
   headline: { key: "resume-headline-lora-v2.tar.gz", file: "resume-headline-lora.tar.gz" },
   score: { key: "resume-score-lora-v2.tar.gz", file: "resume-score-lora.tar.gz" },
   bullets: { key: "resume-bullets-lora-v5.tar.gz", file: "resume-bullets-lora.tar.gz" },
@@ -289,12 +303,43 @@ export function buildEnhancePrompt({
   jd,
   experienceFormat = "bullets",
   customInstruction = "",
+  flavor = "",
   tone = "executive",
   completeRewrite = false,
+  enhanceMode = "polish",
 }) {
   const ctx = buildContextHeader(profile, jd);
   const roleOnlyCtx = ctx.split(" | Target Skills:")[0];
-  const extra = String(customInstruction || "").trim();
+  const effectiveMode = completeRewrite ? "rewrite" : enhanceMode;
+  const flavorIds = Array.isArray(flavor) ? flavor : (flavor ? [flavor] : []);
+  const flavorPrompts = flavorIds
+    .map((id) => MINK_FLAVORS.find((f) => f.id === id)?.prompt)
+    .filter(Boolean);
+  const combinedExtra = [...flavorPrompts, String(customInstruction || "").trim()].filter(Boolean).join("; ");
+  if (effectiveMode === "grammar") {
+    const rawExisting =
+      sectionType === "headline"
+        ? String(sectionData?.headline || profile?.headline || "").trim()
+        : sectionType === "summary"
+          ? String(sectionData?.masterSummary || sectionData?.summary || profile?.summary || "").trim()
+          : sectionType === "exp"
+            ? (sectionData?.bullets || []).join("\n")
+            : sectionType === "proj"
+              ? String(sectionData?.description || "").trim()
+              : sectionType === "skills"
+                ? (sectionData?.skills || []).join(", ")
+                : "";
+    if (rawExisting) {
+      if (sectionType === "headline") {
+        return `Fix capitalization and punctuation only in this resume headline, keeping the exact role and specialties:\n${rawExisting}`;
+      }
+      if (sectionType === "summary") {
+        return `${ctx}\nOriginal Summary: ${rawExisting}\nProofread Original Summary for grammar, spelling, and punctuation only in plain text without changing facts or structure:\n\nResume Summary:`;
+      }
+      return `${roleOnlyCtx}\nFix grammar, spelling, capitalization, and punctuation only without changing facts or adding new content${sectionType === "exp" && experienceFormat === "bullets" ? " (keep one bullet per line starting with '- ')" : ""}:\n${rawExisting}`;
+    }
+  }
+  const extra = combinedExtra;
   const toneTag = tone && tone !== "executive" ? `\nRequested Tone: ${tone}` : "";
   const extraLine = `${toneTag}${extra ? `\nCustom Instruction: ${extra}` : ""}`;
 
@@ -308,7 +353,12 @@ export function buildEnhancePrompt({
       ? current
       : "";
     const summarySnippet = String(profile?.summary || "").replace(/\s+/g, " ").trim().slice(0, 240);
-    const allSkills = (profile?.skills || []).map(formatSkillLabel).filter(Boolean);
+    const rawSkills = (profile?.skills || []).map(formatSkillLabel).filter(Boolean);
+    const highLevelRx = /arch|design|lead|system|agentic|platform|cloud|security|tooling|manage/i;
+    const allSkills = [
+      ...rawSkills.filter((s) => highLevelRx.test(s)),
+      ...rawSkills.filter((s) => !highLevelRx.test(s)),
+    ];
     const jdTitle = String(jd?.title || "").trim();
     const jdSkills = (jd?.allSkills || []).slice(0, 8).join(", ");
     const selected = Array.isArray(sectionData?.selectedSkills) ? sectionData.selectedSkills.map(formatSkillLabel).filter(Boolean) : [];
@@ -344,17 +394,29 @@ export function buildEnhancePrompt({
       .replace(/\s+at\s+.*$/i, "")
       .trim());
     const skills = (profile?.skills || []).slice(0, 8).join(", ");
-    const expDigest = (profile?.experience || [])
+    const inferRoleTitle = (e) => {
+      const direct = String(e?.title || "").trim();
+      if (direct) return direct;
+      const firstBullet = String(e?.bullets?.[0] || "").trim();
+      const m = firstBullet.match(/^([A-Z][A-Za-z0-9 /&,-]{2,48}?)\s*(?:\(|:|\s[-–—]\s)/);
+      return m ? m[1].trim() : "";
+    };
+    const roleCompanies = (profile?.experience || [])
       .slice(0, 4)
-      .map((e) => (e.company && e.title ? `${e.title} at ${e.company}` : e.title || e.company || "").trim())
-      .filter(Boolean)
-      .join("; ");
+      .map((e) => {
+        const title = inferRoleTitle(e);
+        const comp = String(e?.company || "").trim();
+        return comp && title ? `${title} at ${comp}` : title || comp;
+      })
+      .filter(Boolean);
+    const expDigest = roleCompanies.join("; ");
     const projDigest = (profile?.projects || [])
       .slice(0, 4)
       .map((p) => {
         const name = p.name?.trim();
         if (!name) return "";
-        const shortDesc = String(p.description || "").split(/[.;]/)[0].trim().slice(0, 45);
+        const rawDesc = String(p.description || "").split(/[.;]/)[0].trim();
+        const shortDesc = rawDesc.length > 52 ? rawDesc.slice(0, 52).replace(/\s+\S*$/, "").trim() : rawDesc;
         return shortDesc ? `${name} (${shortDesc})` : name;
       })
       .filter(Boolean)
@@ -371,26 +433,42 @@ export function buildEnhancePrompt({
     })();
     const yearsFromSummary = (sectionData.masterSummary || sectionData.summary || "").match(/\b(\d+\+?)\s+years?/i)?.[0] || "";
     const yearsText = yearsFromSummary || yearsFromExp;
-    const roleCompanies = (profile?.experience || [])
-      .slice(0, 4)
-      .map((e) => (e.company && e.title ? `${e.title} at ${e.company}` : e.title || e.company || "").trim())
-      .filter(Boolean);
     const projectNames = (profile?.projects || [])
       .slice(0, 4)
       .map((p) => p.name?.trim())
       .filter(Boolean);
-    const syntheticDraft = [
-      `${cleanHeadline || "Software engineer"}${yearsText ? ` with ${yearsText} of experience` : ""}${roleCompanies.length ? ` across ${roleCompanies.join(", ")}` : ""}.`,
-      skills ? `Core technical expertise spans ${skills}.` : "",
-      projectNames.length ? `Creator and builder of open-source projects including ${projectNames.join(", ")}.` : "",
-    ].filter(Boolean).join(" ");
-    const source = completeRewrite ? syntheticDraft : ((sectionData.masterSummary || sectionData.summary || "").trim() || syntheticDraft);
+    const omitEmployers =
+      flavorIds.includes("no-employers") ||
+      /\b(?:no|without|omit|exclude|skip|don'?t\s+(?:mention|include|list))\s+(?:my\s+|any\s+)?(?:employer|employers|company|companies|bank|banks)\b/i.test(extra);
+    const summaryTone = `Requested Tone: ${tone || "executive"}`;
     const weave = Array.isArray(sectionData.weaveTerms) && sectionData.weaveTerms.length
       ? ` Naturally include these terms: ${sectionData.weaveTerms.join(", ")}.`
       : "";
+    const existingSummary = (sectionData.masterSummary || sectionData.summary || "").trim();
+
+    if (effectiveMode === "rewrite" || !existingSummary) {
+      const flavorLine = flavorIds.length ? `Requested Flavors: ${flavorIds.join(", ")}` : "";
+      const userLines = [
+        ctx,
+        `Candidate Role: ${cleanHeadline || "Software Engineer"}`,
+        yearsText ? `Experience Years: ${yearsText}` : "",
+        !omitEmployers && expDigest ? `Roles: ${expDigest}` : "",
+        skills ? `Skills: ${skills}` : "",
+        projDigest ? `Projects: ${projDigest}` : "",
+        summaryTone,
+        flavorLine,
+        extra ? `Custom Instruction: ${extra}` : "",
+        `Write a cohesive, polished ${tone || "executive"}-toned third-person resume summary from these raw profile facts${omitEmployers ? " without listing employer names" : ""}.${weave}`,
+        "",
+        "Resume Summary:",
+      ].filter((x) => x !== "");
+      return userLines.join("\n");
+    }
+
     return `${ctx}
-Original Summary: ${source}${extraLine ? `\n${extraLine.trim()}` : ""}
-Rewrite Original Summary as one cohesive third-person resume paragraph preserving all company names, years, and project names.${weave}${extra ? ` Focus: ${extra}.` : ""}
+Original Summary: ${existingSummary}
+${summaryTone}${extra ? `\nCustom Instruction: ${extra}` : ""}
+Rewrite Original Summary into a polished, ${tone || "executive"}-toned third-person resume paragraph${omitEmployers ? " without listing employer names" : " preserving all company names, role titles, years, and project names"}.${weave}${extra ? ` Focus: ${extra}.` : ""}
 
 Resume Summary:`;
   }
@@ -423,6 +501,8 @@ export function cleanMinkOutput(rawText, sectionType, experienceFormat = "bullet
   let text = String(rawText || "")
     .replace(/^```[a-z]*\n?/i, "")
     .replace(/```$/g, "")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/\s+#{1,6}\s+/g, ", ")
     .replace(/\*\*([^*]+)\*\*/g, "$1")
     .replace(/__([^_]+)__/g, "$1")
     .replace(/^(?:Certainly|Sure|Of course|Here(?:'s| is| are))[^:\n]{0,200}:\s*/i, "")
@@ -535,7 +615,9 @@ export async function enhanceWithMink({
   jd,
   experienceFormat = "bullets",
   customInstruction = "",
+  flavor = "",
   completeRewrite = false,
+  enhanceMode = "polish",
   tone = "executive",
   tierId = "mink-1.5b",
   backendPref = "gpu",
@@ -543,6 +625,9 @@ export async function enhanceWithMink({
   onProgress,
   onToken,
 }) {
+  const ctx = buildContextHeader(profile, jd);
+  const roleOnlyCtx = ctx.split(" | Target Skills:")[0];
+  const effectiveMode = completeRewrite ? "rewrite" : enhanceMode;
   const hasWeaveTerms = Array.isArray(sectionData?.weaveTerms) && sectionData.weaveTerms.length > 0;
   const useToneAdapter =
     !hasWeaveTerms &&
@@ -585,7 +670,7 @@ export async function enhanceWithMink({
   const systemPrompt = LORA_SYSTEM_PROMPTS[loraKind] || LORA_SYSTEM_PROMPTS.summary;
   await pullAndLoadMink(tierId, backendPref, onProgress, loraKind);
   const eng = await ensureMinkEngine(backendPref);
-  const prompt = buildEnhancePrompt({ sectionType, sectionData, profile, jd, experienceFormat, customInstruction, tone, completeRewrite });
+  const prompt = buildEnhancePrompt({ sectionType, sectionData, profile, jd, experienceFormat, customInstruction, flavor, tone, completeRewrite, enhanceMode: effectiveMode });
 
   const modeTag = activeLoraKind
     ? ` · ${activeLoraKind} LoRA`
@@ -599,7 +684,7 @@ export async function enhanceWithMink({
       : sectionType === "exp"
         ? (customInstruction.trim() ? 220 : Math.max(90, Math.min(180, (inputBulletCount || 2) * 55)))
         : sectionType === "summary"
-          ? 180
+          ? 210
           : 120;
 
   let fullText = "";
@@ -612,7 +697,7 @@ export async function enhanceWithMink({
       systemPrompt,
       userPrompt: prompt,
       maxTokens,
-      temperature: jd || sectionType === "exp" || sectionType === "summary" ? 0.15 : 0.35,
+      temperature: effectiveMode === "grammar" ? 0.1 : effectiveMode === "rewrite" ? 0.25 : sectionType === "summary" ? 0.25 : (jd || sectionType === "exp" ? 0.15 : 0.35),
       signal,
       onStage: (stageLabel) => {
         if (tokenCount === 0) {
@@ -640,11 +725,20 @@ export async function enhanceWithMink({
       || cleaned.split(/\s+/).length < 3
       || cleaned.split(/\s+/).length > 16
       || /:$/.test(cleaned)
-      || /^seeking\b|candidate for|your team|executive resume|example/i.test(cleaned);
+      || /^seeking\b|candidate for|your team|executive resume|example|fixing grammar|spelling|capitalization|punctuation/i.test(cleaned);
     if (!looksBad && cleaned.includes("|")) {
       const [rawRole, ...rest] = cleaned.split("|");
       const specs = rest.join("|").split(",").map(formatSkillLabel).filter(Boolean).slice(0, 4).join(", ");
       return specs ? `${rawRole.trim()} | ${specs}` : rawRole.trim();
+    }
+    if (effectiveMode === "grammar") {
+      const currentHead = String(sectionData?.headline || profile?.headline || "").trim();
+      if (currentHead.includes("|")) {
+        const [rawRole, ...rest] = currentHead.split("|");
+        const specs = rest.join("|").split(",").map(formatSkillLabel).filter(Boolean).slice(0, 4).join(", ");
+        return specs ? `${rawRole.trim()} | ${specs}` : rawRole.trim();
+      }
+      return currentHead;
     }
     const roleMatch = String(customInstruction || "").match(/\b((?:staff|principal|senior|lead|chief|head|director|vp|software|backend|frontend|full[\s-]?stack|engineering|technical|solutions|cloud|platform|ai|ml|data)\s+(?:software\s+)?(?:engineer|architect|lead|manager|developer|director))\b/i);
     const currentHead = String(sectionData?.headline || profile?.headline || "").trim();
@@ -671,13 +765,13 @@ export async function enhanceWithMink({
       return low.split(/\s+/).some((w) => w.length >= 4 && jdKwSet.has(w));
     });
     const domainPreferred = allProfileSkills.filter(
-      (s) => /design|arch|lead|manage|system|cloud|security|platform|data|ai|devops|api/i.test(s)
+      (s) => /design|arch|lead|manage|system|cloud|security|platform|data|ai|devops|tooling|agentic/i.test(s)
     );
     const selected = Array.isArray(sectionData?.selectedSkills) ? sectionData.selectedSkills.map(formatSkillLabel).filter(Boolean) : [];
     const ranked = [
       ...selected,
       ...jdAligned,
-      ...domainPreferred.filter((s) => /arch|design|lead|system|api/i.test(s)),
+      ...domainPreferred.filter((s) => /arch|design|lead|system|agentic/i.test(s)),
       ...domainPreferred,
       ...allProfileSkills,
     ];

@@ -7,7 +7,7 @@
   import { tick } from "svelte";
   import { oniyaDropzone } from "@oniya-labs/ui/svelte";
   import { extractTextFromFile, formatSkillLabel, parseResumeText } from "../lib/parser.js";
-  import { enhanceWithMink } from "../lib/minkAi.js";
+  import { enhanceWithMink, MINK_FLAVORS } from "../lib/minkAi.js";
 
   let { profile = $bindable(), onSaveProfile, aiSettings = { tierId: "mink-1.5b", backend: "gpu" } } = $props();
   let rawDraft = $state("");
@@ -20,7 +20,8 @@
 
   let enhancingKey = $state("");
   let customInstruction = $state("");
-  let completeRewrite = $state(false);
+  let enhanceFlavors = $state([]);
+  let enhanceMode = $state("polish");
   let enhancedMap = $state({ ...sessionEnhancedMap });
   let enhanceErrorKey = $state("");
   let enhanceErrorMsg = $state("");
@@ -79,7 +80,9 @@
         jd: null,
         experienceFormat: "bullets",
         customInstruction,
-        completeRewrite,
+        flavor: enhanceFlavors,
+        completeRewrite: enhanceMode === "rewrite",
+        enhanceMode,
         tone: aiSettings?.tone || "executive",
         tierId: aiSettings?.tierId || "mink-1.5b",
         backendPref: aiSettings?.backend || "gpu",
@@ -932,10 +935,35 @@
         placeholder="e.g. add Rust, leadership, quantify impact..."
       />
       <p class="on-card-desc" style="margin:2px 0 0;font-size:12px">Leave blank to enhance with default executive polish.</p>
-      <label style="display:flex;align-items:center;gap:8px;margin-top:6px;font-size:13px;cursor:pointer;user-select:none">
-        <input type="checkbox" bind:checked={completeRewrite} style="width:16px;height:16px;accent-color:var(--on-accent)" />
-        <span>Complete rewrite (ignore current text in this field)</span>
-      </label>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">
+        {#each MINK_FLAVORS as fl}
+          {@const isSelected = enhanceFlavors.includes(fl.id)}
+          <button
+            type="button"
+            class="on-btn"
+            data-size="sm"
+            data-variant={isSelected ? "primary" : "ghost"}
+            style="height:26px;padding:0 10px;font-size:12px;border:1px solid {isSelected ? 'var(--on-accent)' : 'var(--on-border)'};border-radius:999px"
+            onclick={() => (enhanceFlavors = isSelected ? enhanceFlavors.filter((id) => id !== fl.id) : [...enhanceFlavors, fl.id])}
+          >
+            {fl.label}
+          </button>
+        {/each}
+      </div>
+      <div class="on-stack" style="gap:6px;margin-top:10px">
+        <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;user-select:none">
+          <input type="radio" name="profile-enhance-mode" value="polish" bind:group={enhanceMode} style="width:15px;height:15px;accent-color:var(--on-accent)" />
+          <span>Polish only (improve tone &amp; clarity, keep current text)</span>
+        </label>
+        <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;user-select:none">
+          <input type="radio" name="profile-enhance-mode" value="grammar" bind:group={enhanceMode} style="width:15px;height:15px;accent-color:var(--on-accent)" />
+          <span>Check grammar only (fix grammar &amp; typos without rewriting)</span>
+        </label>
+        <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;user-select:none">
+          <input type="radio" name="profile-enhance-mode" value="rewrite" bind:group={enhanceMode} style="width:15px;height:15px;accent-color:var(--on-accent)" />
+          <span>Complete rewrite (ignore current text in this field)</span>
+        </label>
+      </div>
     </div>
     <div style="display:flex;justify-content:flex-end;align-items:center;gap:12px;padding-top:14px;border-top:1px solid var(--on-border)">
       <button type="button" class="on-btn" data-variant="ghost" style="min-width:88px" onclick={closeEnhanceModal}>

@@ -5,7 +5,7 @@
   import { scoreProfileAgainstJD } from "../lib/scorer.js";
   import { fetchJobFromUrl } from "../lib/jdFetcher.js";
   import { isHttpUrl } from "../lib/jdHtmlParser.js";
-  import { enhanceWithMink, scoreWithMink } from "../lib/minkAi.js";
+  import { enhanceWithMink, MINK_FLAVORS, scoreWithMink } from "../lib/minkAi.js";
 
   let {
     jdText = $bindable(""),
@@ -35,7 +35,8 @@
   let urlStatus = $state("");
   let isEnhancingHeadline = $state(false);
   let headlineCustomPrompt = $state("");
-  let headlineCompleteRewrite = $state(false);
+  let headlineFlavors = $state([]);
+  let headlineEnhanceMode = $state("polish");
   let headlineDialogEl = $state(null);
   let headlineInputEl = $state(null);
   let isAiScoring = $state(false);
@@ -89,7 +90,9 @@
         profile,
         jd,
         customInstruction: headlineCustomPrompt,
-        completeRewrite: headlineCompleteRewrite,
+        flavor: headlineFlavors,
+        completeRewrite: headlineEnhanceMode === "rewrite",
+        enhanceMode: headlineEnhanceMode,
         tone: aiSettings?.tone || "executive",
         tierId: aiSettings?.tierId || "mink-1.5b",
         backendPref: aiSettings?.backend || "gpu",
@@ -808,10 +811,35 @@
         placeholder="e.g. emphasize Staff Engineer, distributed systems..."
       />
       <p class="on-card-desc" style="margin:2px 0 0;font-size:12px">Leave blank to tailor automatically from your profile and the JD.</p>
-      <label style="display:flex;align-items:center;gap:8px;margin-top:6px;font-size:13px;cursor:pointer;user-select:none">
-        <input type="checkbox" bind:checked={headlineCompleteRewrite} style="width:16px;height:16px;accent-color:var(--on-accent)" />
-        <span>Complete rewrite (ignore current headline)</span>
-      </label>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">
+        {#each MINK_FLAVORS as fl}
+          {@const isSelected = headlineFlavors.includes(fl.id)}
+          <button
+            type="button"
+            class="on-btn"
+            data-size="sm"
+            data-variant={isSelected ? "primary" : "ghost"}
+            style="height:26px;padding:0 10px;font-size:12px;border:1px solid {isSelected ? 'var(--on-accent)' : 'var(--on-border)'};border-radius:999px"
+            onclick={() => (headlineFlavors = isSelected ? headlineFlavors.filter((id) => id !== fl.id) : [...headlineFlavors, fl.id])}
+          >
+            {fl.label}
+          </button>
+        {/each}
+      </div>
+      <div class="on-stack" style="gap:6px;margin-top:10px">
+        <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;user-select:none">
+          <input type="radio" name="headline-enhance-mode" value="polish" bind:group={headlineEnhanceMode} style="width:15px;height:15px;accent-color:var(--on-accent)" />
+          <span>Polish only (improve tone &amp; clarity, keep current headline)</span>
+        </label>
+        <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;user-select:none">
+          <input type="radio" name="headline-enhance-mode" value="grammar" bind:group={headlineEnhanceMode} style="width:15px;height:15px;accent-color:var(--on-accent)" />
+          <span>Check grammar only (fix grammar &amp; typos without rewriting)</span>
+        </label>
+        <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;user-select:none">
+          <input type="radio" name="headline-enhance-mode" value="rewrite" bind:group={headlineEnhanceMode} style="width:15px;height:15px;accent-color:var(--on-accent)" />
+          <span>Complete rewrite (ignore current headline)</span>
+        </label>
+      </div>
     </div>
     <div style="display:flex;justify-content:flex-end;align-items:center;gap:12px;padding-top:14px;border-top:1px solid var(--on-border)">
       <button type="button" class="on-btn" data-variant="ghost" style="min-width:88px" onclick={closeHeadlineModal}>
