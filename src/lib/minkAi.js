@@ -1379,13 +1379,9 @@ Message:`;
 Target Role: ${roleTitle}${company ? ` at ${company}` : ""}
 Matched Skills: ${matched || "None"}
 Target JD Skills: ${targetSkills || "None"}
-${reqs ? `Key JD Requirements: ${reqs}\n` : ""}${shortSummary ? `Candidate Summary: ${shortSummary}\n` : ""}${expDigest ? `Recent Experience:\n- ${expDigest}\n` : ""}Tone: ${tone || "executive"}${extraBlock}
+${reqs ? `Key JD Requirements: ${reqs}\n` : ""}${shortSummary ? `Background: ${shortSummary}\n` : ""}${expDigest ? `Experience Notes: ${expDigest.replace(/\n-\s*/g, "; ")}\n` : ""}Tone: ${tone || "executive"}${extraBlock}
 
-Task: Write a ${isFullCover ? "complete, formal 4-paragraph cover letter (280-360 words)" : "concise 2-3 paragraph cover letter (150-210 words)"} in plain text:
-- Start with "${salutation}" (never use bracket placeholders like [Employer Name] or [Company]).
-- Paragraph 1: Express interest in ${roleTitle}${company ? ` at ${company}` : ""} and summarize career scope.
-- Paragraph 2: Highlight concrete leadership and delivery achievements from Recent Experience without repeating phrases or inventing acronym expansions.
-${isFullCover ? "- Paragraph 3: Connect Matched Skills and technical depth to Key JD Requirements using varied, natural phrasing.\n" : ""}- Close with a brief thank-you and sign off as "${senderName}".
+Task: Write a ${isFullCover ? "complete, formal 4-paragraph cover letter (280-360 words)" : "concise 2-3 paragraph cover letter (150-210 words)"} in flowing plain-text prose only (no bullet points, no section labels like "Technical Skills:" or "Recent Experience:", no bracket placeholders). Open with "${salutation}", connect the candidate's real leadership, achievements from Experience Notes, and Matched Skills to ${roleTitle}${company ? ` at ${company}` : ""}, and close professionally signed "${senderName}".
 
 Cover Letter:`;
 }
