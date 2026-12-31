@@ -1381,7 +1381,7 @@ Matched Skills: ${matched || "None"}
 Target JD Skills: ${targetSkills || "None"}
 ${reqs ? `Key JD Requirements: ${reqs}\n` : ""}${shortSummary ? `Background: ${shortSummary}\n` : ""}${expDigest ? `Experience Notes: ${expDigest.replace(/\n-\s*/g, "; ")}\n` : ""}Tone: ${tone || "executive"}${extraBlock}
 
-Task: Write a ${isFullCover ? "complete, formal 4-paragraph cover letter (260-340 words)" : "concise 2-3 paragraph cover letter (150-210 words)"} in flowing plain-text prose only (no bullet points, no section headings, no bracket placeholders, no invented acronym expansions). Open with "${salutation}", connect the candidate's real leadership, achievements from Experience Notes, and Matched Skills to ${roleTitle}${company ? ` at ${company}` : ""} with varied natural phrasing, and end with "Sincerely,\n${senderName}".
+Task: Write a ${isFullCover ? "complete 3-paragraph cover letter (180-240 words)" : "concise 2-paragraph cover letter (120-160 words)"} in flowing plain-text prose only (no bullet points, no section headings, no bracket placeholders, no invented degrees or universities, and never claim to already work at ${company || "the target company"}). Open with "${salutation}", connect only the real roles from Experience Notes and Matched Skills to ${roleTitle}${company ? ` at ${company}` : ""}, and end with "Sincerely,\n${senderName}".
 
 Cover Letter:`;
 }
@@ -1418,10 +1418,10 @@ export async function generateOutreachWithMink({
 
   const systemPrompt =
     kind === "kudos"
-      ? "You are writing an outreach note FROM the candidate TO a recruiter or hiring manager. Always greet the hiring team (never greet the candidate's own name), write in first person as the candidate, sign with the candidate's real name, and never use bracket placeholders or markdown bold."
-      : "You are Mink, a precise cover letter writer. Write clear, tailored, plain-text cover letters connecting the candidate's real experience and skills to the target role. Never invent facts or metrics, never use markdown bold, and never use placeholder brackets.";
+      ? "You are writing an outreach note FROM the candidate TO a recruiter or hiring manager. Always greet the hiring team (never greet the candidate's own name), write in first person as the candidate, sign with the candidate's real name, and never invent facts or bracket placeholders."
+      : "You are Mink, a precise cover letter writer. Write clear, tailored, plain-text cover letters using ONLY the employers, roles, and skills listed in the prompt. Never invent degrees, universities, or metrics, never claim to already work at the target company, and never use placeholder brackets.";
 
-  const maxTokens = kind === "kudos" ? 180 : coverLength === "full" ? 560 : 340;
+  const maxTokens = kind === "kudos" ? 180 : coverLength === "full" ? 480 : 300;
   let fullText = "";
   let tokenCount = 0;
   onProgress?.({
@@ -1435,7 +1435,7 @@ export async function generateOutreachWithMink({
     prompt,
     {
       maxTokens,
-      temperature: 0.35,
+      temperature: 0.2,
       repeatPenalty: 1.22,
       think: false,
       useWeb: false,
