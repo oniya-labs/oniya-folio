@@ -1313,3 +1313,154 @@ export async function scoreWithMink({
     raw: clean,
   };
 }
+
+export function buildOutreachPrompt({
+  kind = "cover",
+  channel = "linkedin",
+  profile,
+  jd,
+  matchedSkills = [],
+  tone = "executive",
+  flavor = [],
+  customInstruction = "",
+}) {
+  const roleTitle = String(jd?.title || profile?.headline || "Target Role")
+    .split("|")[0]
+    .trim();
+  const company = String(jd?.company || "").trim();
+  const targetSkills = (jd?.allSkills || []).slice(0, 8).join(", ");
+  const matched = (matchedSkills.length ? matchedSkills : (profile?.skills || [])).slice(0, 8).join(", ");
+  const reqs = (jd?.requirements || []).slice(0, 4).join(" | ");
+  const expDigest = (profile?.experience || [])
+    .slice(0, 3)
+    .map((e) => {
+      const head = [e.title, e.company].filter(Boolean).join(" at ");
+      const b = (e.bullets || []).slice(0, 2).join(" ");
+      return [head, b].filter(Boolean).join(": ");
+    })
+    .filter(Boolean)
+    .join("\n- ");
+
+  const flavorList = Array.isArray(flavor) ? flavor : [];
+  const flavorHints = flavorList
+    .map((id) => MINK_FLAVORS.find((f) => f.id === id)?.prompt)
+    .filter(Boolean)
+    .join("; ");
+  const extra = String(customInstruction || "").trim();
+  const extraBlock = `${flavorHints ? `\nStyle: ${flavorHints}` : ""}${extra ? `\nCustom Instruction: ${extra}` : ""}`;
+
+  if (kind === "kudos") {
+    const channelGuide =
+      channel === "email"
+        ? "a crisp 3-4 sentence email introduction with a short Subject line on line 1"
+        : channel === "followup"
+          ? "a warm 2-3 sentence post-application follow-up note"
+          : "a crisp, warm 2-4 sentence LinkedIn InMail / recruiter DM";
+    return `Candidate: ${profile?.name || "Candidate"} (${String(profile?.headline || "").split("|")[0].trim()})
+Target Role: ${roleTitle}${company ? ` at ${company}` : ""}
+Matched Skills: ${matched || "None"}
+Target JD Skills: ${targetSkills || "None"}
+${expDigest ? `Recent Experience:\n- ${expDigest}\n` : ""}Tone: ${tone || "executive"}${extraBlock}
+
+Task: Write ${channelGuide} from the candidate to the recruiter/hiring manager. Express genuine interest in ${roleTitle}${company ? ` at ${company}` : ""}, highlight 2-3 concrete matched skills and recent experience above, and end with a polite call to connect. Never invent facts, employers, or metrics, and never use placeholder brackets like [Name].
+
+Message:`;
+  }
+
+  return `Candidate: ${profile?.name || "Candidate"} (${String(profile?.headline || "").split("|")[0].trim()})
+Target Role: ${roleTitle}${company ? ` at ${company}` : ""}
+Matched Skills: ${matched || "None"}
+Target JD Skills: ${targetSkills || "None"}
+${reqs ? `Key JD Requirements: ${reqs}\n` : ""}${profile?.summary ? `Candidate Summary: ${profile.summary}\n` : ""}${expDigest ? `Recent Experience:\n- ${expDigest}\n` : ""}Tone: ${tone || "executive"}${extraBlock}
+
+Task: Write a tailored 3-paragraph cover letter in plain text (concise greeting, 2-3 focused body paragraphs connecting the candidate's real experience and matched skills to the target role requirements, and a brief professional closing signed ${profile?.name || "the candidate"}). Never invent employers, degrees, or metrics, never use markdown bold, and never use placeholder brackets like [Company] or [Date].
+
+Cover Letter:`;
+}
+
+export async function generateOutreachWithMink({
+  kind = "cover",
+  channel = "linkedin",
+  profile,
+  jd,
+  matchedSkills = [],
+  tone = "executive",
+  flavor = [],
+  customInstruction = "",
+  tierId = "mink-1.5b",
+  backendPref = "gpu",
+  signal,
+  onProgress,
+  onToken,
+}) {
+  await pullAndLoadMink(tierId, backendPref, onProgress, "tone");
+  const eng = await ensureMinkEngine(backendPref);
+  const prompt = buildOutreachPrompt({
+    kind,
+    channel,
+    profile,
+    jd,
+    matchedSkills,
+    tone,
+    flavor,
+    customInstruction,
+  });
+
+  const systemPrompt =
+    kind === "kudos"
+      ? "You are Mink, a career outreach assistant. Write concise, warm, authentic recruiter messages grounded strictly in the candidate's real skills and experience. Output plain text only with no markdown bold and no placeholder brackets."
+      : "You are Mink, a precise cover letter writer. Write clear, tailored, plain-text cover letters connecting the candidate's real experience and skills to the target role. Never invent facts or metrics, never use markdown bold, and never use placeholder brackets.";
+
+  const maxTokens = kind === "kudos" ? 180 : 420;
+  let fullText = "";
+  let tokenCount = 0;
+  onProgress?.({
+    stage: "generating",
+    pct: 0,
+    label: `Generating ${kind === "kudos" ? "recruiter message" : "cover letter"} with ${minkDisplayName(tierId)}...`,
+    preview: "",
+  });
+
+  await eng.generateStream(
+    prompt,
+    {
+      maxTokens,
+      temperature: 0.35,
+      repeatPenalty: 1.15,
+      think: false,
+      useWeb: false,
+      useMemory: false,
+      systemPrompt,
+      signal,
+      onStage: (stageLabel) => {
+        if (tokenCount === 0) {
+          onProgress?.({
+            stage: "generating",
+            pct: 5,
+            label: stageLabel || `Thinking with ${minkDisplayName(tierId)}...`,
+            preview: "",
+          });
+        }
+      },
+    },
+    (tok) => {
+      fullText += tok;
+      tokenCount += 1;
+      onProgress?.({
+        stage: "generating",
+        pct: Math.min(95, Math.round((tokenCount / maxTokens) * 100)),
+        label: `Generating (${tokenCount} tokens)...`,
+        preview: fullText,
+      });
+      onToken?.(fullText);
+    }
+  );
+
+  return String(fullText || "")
+    .replace(/^```[a-z]*\n?/i, "")
+    .replace(/```$/g, "")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/__([^_]+)__/g, "$1")
+    .replace(/^(?:Cover\s+Letter|Message|Recruiter\s+Message)\s*:\s*/i, "")
+    .trim();
+}

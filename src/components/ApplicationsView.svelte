@@ -4,6 +4,7 @@
   import { tailorProfile } from "../lib/tailor.js";
   import TailorView from "./TailorView.svelte";
   import ResumeSheet from "./ResumeSheet.svelte";
+  import OutreachView from "./OutreachView.svelte";
 
   let {
     applications = $bindable([]),
@@ -415,6 +416,16 @@
               <i class="on-icon on-icon-eye" style="--on-icon-size:14px" aria-hidden="true"></i>
               Tailored Resume
             </button>
+            <button
+              type="button"
+              class="on-btn"
+              data-variant={appSubTab === "outreach" ? "primary" : "ghost"}
+              data-size="sm"
+              onclick={() => { appSubTab = "outreach"; onNavigate?.(`/applications/${activeApp.id}/outreach`); }}
+            >
+              <i class="on-icon on-icon-mail" style="--on-icon-size:14px" aria-hidden="true"></i>
+              Cover &amp; Kudos
+            </button>
           </div>
         </div>
       </div>
@@ -479,6 +490,20 @@
         {isTailoring}
         onRunTailor={runTailorForActive}
         onOpenPreview={() => { appSubTab = "resume"; onNavigate?.(`/applications/${activeApp.id}/resume`); }}
+      />
+    {:else if appSubTab === "outreach"}
+      <OutreachView
+        {profile}
+        tailorResult={activeApp.tailorResult}
+        jd={activeJd}
+        beforeScore={activeBeforeScore}
+        coverLetter={activeApp.coverLetter || ""}
+        kudosMessage={activeApp.kudosMessage || ""}
+        kudosChannel={activeApp.kudosChannel || "linkedin"}
+        {aiSettings}
+        onCoverLetterChange={(val) => updateActiveApp({ coverLetter: val })}
+        onKudosMessageChange={(val) => updateActiveApp({ kudosMessage: val })}
+        onKudosChannelChange={(val) => updateActiveApp({ kudosChannel: val })}
       />
     {:else}
       <ResumeSheet

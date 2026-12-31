@@ -57,3 +57,42 @@ test("cleanMinkOutput normalizes bullets and skills cleanly", () => {
   );
   assert.equal(summary, "13+ Years: Software engineer with 13 years of experience.");
 });
+
+import { buildOutreachPrompt } from "../src/lib/minkAi.js";
+
+test("buildOutreachPrompt builds tailored cover letter and recruiter kudos prompts", () => {
+  const profile = {
+    name: "Jordan Lee",
+    headline: "Staff Software Engineer",
+    summary: "10+ years building distributed systems.",
+    skills: ["Rust", "TypeScript", "PostgreSQL"],
+    experience: [{ title: "Lead Engineer", company: "Nimbus", bullets: ["Built Rust APIs."] }],
+  };
+  const jd = {
+    title: "Principal Engineer",
+    company: "Acme Corp",
+    allSkills: ["Rust", "Kubernetes", "PostgreSQL"],
+    requirements: ["Design low-latency distributed services"],
+  };
+
+  const cover = buildOutreachPrompt({
+    kind: "cover",
+    profile,
+    jd,
+    matchedSkills: ["Rust", "PostgreSQL"],
+  });
+  assert.match(cover, /Principal Engineer at Acme Corp/);
+  assert.match(cover, /Matched Skills: Rust, PostgreSQL/);
+  assert.match(cover, /Cover Letter:/);
+
+  const kudos = buildOutreachPrompt({
+    kind: "kudos",
+    channel: "linkedin",
+    profile,
+    jd,
+    matchedSkills: ["Rust", "PostgreSQL"],
+  });
+  assert.match(kudos, /LinkedIn InMail/i);
+  assert.match(kudos, /Principal Engineer at Acme Corp/);
+  assert.match(kudos, /Message:/);
+});

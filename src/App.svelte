@@ -284,6 +284,7 @@
       .register("/applications/:id", (_p, params) => applyTab("applications", params.id, "tailor"))
       .register("/applications/:id/tailor", (_p, params) => applyTab("applications", params.id, "tailor"))
       .register("/applications/:id/resume", (_p, params) => applyTab("applications", params.id, "resume"))
+      .register("/applications/:id/outreach", (_p, params) => applyTab("applications", params.id, "outreach"))
       .register("/settings", () => applyTab("settings", null));
 
     router.start({
