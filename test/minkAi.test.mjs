@@ -92,7 +92,7 @@ test("buildOutreachPrompt builds tailored cover letter and recruiter kudos promp
     jd,
     matchedSkills: ["Rust", "PostgreSQL"],
   });
-  assert.match(kudos, /LinkedIn InMail/i);
-  assert.match(kudos, /Principal Engineer at Acme Corp/);
+  assert.match(kudos, /Sender \(Candidate\): Jordan Lee/);
+  assert.match(kudos, /Recipient: Hiring Team \/ Recruiter at Acme Corp/);
   assert.match(kudos, /Message:/);
 });

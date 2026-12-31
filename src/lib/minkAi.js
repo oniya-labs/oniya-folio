@@ -1353,19 +1353,21 @@ export function buildOutreachPrompt({
   const extraBlock = `${flavorHints ? `\nStyle: ${flavorHints}` : ""}${extra ? `\nCustom Instruction: ${extra}` : ""}`;
 
   if (kind === "kudos") {
+    const senderName = profile?.name || "Candidate";
     const channelGuide =
       channel === "email"
         ? "a crisp 3-4 sentence email introduction with a short Subject line on line 1"
         : channel === "followup"
           ? "a warm 2-3 sentence post-application follow-up note"
-          : "a crisp, warm 2-4 sentence LinkedIn InMail / recruiter DM";
-    return `Candidate: ${profile?.name || "Candidate"} (${String(profile?.headline || "").split("|")[0].trim()})
+          : "a crisp, warm 2-4 sentence LinkedIn message";
+    return `Sender (Candidate): ${senderName} (${String(profile?.headline || "").split("|")[0].trim()})
+Recipient: Hiring Team / Recruiter${company ? ` at ${company}` : ""}
 Target Role: ${roleTitle}${company ? ` at ${company}` : ""}
 Matched Skills: ${matched || "None"}
 Target JD Skills: ${targetSkills || "None"}
-${expDigest ? `Recent Experience:\n- ${expDigest}\n` : ""}Tone: ${tone || "executive"}${extraBlock}
+${expDigest ? `Recent Experience: ${expDigest}\n` : ""}Tone: ${tone || "executive"}${extraBlock}
 
-Task: Write ${channelGuide} from the candidate to the recruiter/hiring manager. Express genuine interest in ${roleTitle}${company ? ` at ${company}` : ""}, highlight 2-3 concrete matched skills and recent experience above, and end with a polite call to connect. Never invent facts, employers, or metrics, and never use placeholder brackets like [Name].
+Task: Write ${channelGuide} FROM ${senderName} TO the hiring team${company ? ` at ${company}` : ""}. Greet the hiring team (e.g. "Hi there,"), introduce ${senderName} in first person, highlight 2-3 concrete matched skills and recent experience for the ${roleTitle} role, and close with a polite call to connect signed ${senderName}. Never invent facts or metrics, and never use bracket placeholders.
 
 Message:`;
   }
@@ -1414,7 +1416,7 @@ export async function generateOutreachWithMink({
 
   const systemPrompt =
     kind === "kudos"
-      ? "You are Mink, a career outreach assistant. Write concise, warm, authentic recruiter messages grounded strictly in the candidate's real skills and experience. Output plain text only with no markdown bold and no placeholder brackets."
+      ? "You are writing an outreach note FROM the candidate TO a recruiter or hiring manager. Always greet the hiring team (never greet the candidate's own name), write in first person as the candidate, sign with the candidate's real name, and never use bracket placeholders or markdown bold."
       : "You are Mink, a precise cover letter writer. Write clear, tailored, plain-text cover letters connecting the candidate's real experience and skills to the target role. Never invent facts or metrics, never use markdown bold, and never use placeholder brackets.";
 
   const maxTokens = kind === "kudos" ? 180 : coverLength === "full" ? 560 : 340;
