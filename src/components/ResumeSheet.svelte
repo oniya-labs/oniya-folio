@@ -25,6 +25,7 @@
   })());
   let activeFontEntry = $derived(RESUME_FONTS.find((f) => f.value === resumeFont) || RESUME_FONTS[0]);
   let activeBgEntry = $derived(RESUME_BACKGROUNDS.find((b) => b.value === resumeBg) || RESUME_BACKGROUNDS[0]);
+  let showFormatMenu = $state(false);
 
   $effect(() => {
     try { localStorage.setItem(RESUME_BG_KEY, activeBgEntry.value); } catch {}
@@ -477,73 +478,104 @@
         </div>
       </div>
 
-      <div class="on-row" style="align-items:center;gap:6px;flex-wrap:wrap">
-        <div style="width:155px;flex:0 0 155px">
-          <select
-            class="on-select"
-            bind:value={resumeFont}
-            aria-label="Resume font"
-            title="Resume font (Google Fonts)"
-            style="height:32px;width:100%;font-family:inherit;font-size:12.5px;font-weight:500"
-          >
-            {#each RESUME_FONTS as f}
-              <option value={f.value}>{f.label}</option>
-            {/each}
-          </select>
-        </div>
-        <div style="width:140px;flex:0 0 140px">
-          <select
-            class="on-select"
-            bind:value={resumeBg}
-            aria-label="Paper background color"
-            title="Paper background color"
-            style="height:32px;width:100%;font-family:inherit;font-size:12.5px;font-weight:500"
-          >
-            {#each RESUME_BACKGROUNDS as b}
-              <option value={b.value}>{b.label}</option>
-            {/each}
-          </select>
-        </div>
-        <span style="width:1px;height:18px;background:var(--on-border)" aria-hidden="true"></span>
+      <div
+        class="on-row"
+        style="align-items:center;gap:6px;flex-wrap:wrap;position:relative"
+        {@attach (el) => {
+          const onDocClick = (e) => {
+            if (showFormatMenu && !el.contains(e.target)) showFormatMenu = false;
+          };
+          document.addEventListener("pointerdown", onDocClick);
+          return () => document.removeEventListener("pointerdown", onDocClick);
+        }}
+      >
         {#if copyMsg}<span class="on-badge" style="font-size:11.5px;color:var(--on-accent);border-color:color-mix(in srgb,var(--on-accent) 35%,var(--on-border))">{copyMsg}</span>{/if}
         <button
           class="on-btn"
-          data-variant="ghost"
+          data-variant="outline"
           data-size="sm"
           type="button"
-          style="height:32px;padding:0 10px;font-size:12.5px;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;color:var(--on-fg-muted)"
-          disabled={Boolean(aiBusyKey)}
-          onclick={resetToDefault}
-          title="Reset tailored resume back to your master profile"
+          aria-expanded={showFormatMenu}
+          style="height:32px;padding:0 12px;font-size:12.5px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap"
+          onclick={() => (showFormatMenu = !showFormatMenu)}
         >
-          <i class="on-icon on-icon-rotate-ccw" style="--on-icon-size:13px" aria-hidden="true"></i>
-          Reset
+          <i class="on-icon on-icon-sliders" style="--on-icon-size:13px" aria-hidden="true"></i>
+          Format &amp; Export
+          <i class="on-icon on-icon-chevron-down" style="--on-icon-size:12px;opacity:0.7" aria-hidden="true"></i>
         </button>
-        <span style="width:1px;height:18px;background:var(--on-border)" aria-hidden="true"></span>
-        <button
-          class="on-btn"
-          data-variant="ghost"
-          data-size="sm"
-          type="button"
-          style="height:32px;padding:0 10px;font-size:12.5px;display:inline-flex;align-items:center;gap:5px;white-space:nowrap"
-          onclick={copyMarkdown}
-          title="Copy Markdown"
-        >
-          <i class="on-icon on-icon-copy" style="--on-icon-size:13px" aria-hidden="true"></i>
-          Copy MD
-        </button>
-        <button
-          class="on-btn"
-          data-variant="ghost"
-          data-size="sm"
-          type="button"
-          style="height:32px;padding:0 10px;font-size:12.5px;display:inline-flex;align-items:center;gap:5px;white-space:nowrap"
-          onclick={downloadJson}
-          title="Export JSON"
-        >
-          <i class="on-icon on-icon-download" style="--on-icon-size:13px" aria-hidden="true"></i>
-          Export JSON
-        </button>
+
+        {#if showFormatMenu}
+          <div
+            class="on-card"
+            role="dialog"
+            aria-label="Format and export options"
+            style="position:absolute;right:0;top:calc(100% + 6px);z-index:45;width:260px;padding:12px;display:flex;flex-direction:column;gap:10px;box-shadow:var(--on-shadow-md,0 10px 28px rgba(15,23,42,0.16))"
+          >
+            <div class="on-field" style="gap:4px">
+              <label class="on-label" for="rs-font-sel" style="font-size:11.5px">Font</label>
+              <select
+                id="rs-font-sel"
+                class="on-select"
+                bind:value={resumeFont}
+                style="height:32px;width:100%;font-family:inherit;font-size:12.5px;font-weight:500"
+              >
+                {#each RESUME_FONTS as f}
+                  <option value={f.value}>{f.label}</option>
+                {/each}
+              </select>
+            </div>
+            <div class="on-field" style="gap:4px">
+              <label class="on-label" for="rs-bg-sel" style="font-size:11.5px">Paper Background</label>
+              <select
+                id="rs-bg-sel"
+                class="on-select"
+                bind:value={resumeBg}
+                style="height:32px;width:100%;font-family:inherit;font-size:12.5px;font-weight:500"
+              >
+                {#each RESUME_BACKGROUNDS as b}
+                  <option value={b.value}>{b.label}</option>
+                {/each}
+              </select>
+            </div>
+            <div style="height:1px;background:var(--on-border)"></div>
+            <div class="on-stack" style="gap:4px">
+              <button
+                class="on-btn"
+                data-variant="ghost"
+                data-size="sm"
+                type="button"
+                style="width:100%;height:32px;justify-content:flex-start;padding:0 8px;font-size:12.5px;display:inline-flex;align-items:center;gap:8px"
+                onclick={() => { copyMarkdown(); showFormatMenu = false; }}
+              >
+                <i class="on-icon on-icon-copy" style="--on-icon-size:13px" aria-hidden="true"></i>
+                Copy Markdown
+              </button>
+              <button
+                class="on-btn"
+                data-variant="ghost"
+                data-size="sm"
+                type="button"
+                style="width:100%;height:32px;justify-content:flex-start;padding:0 8px;font-size:12.5px;display:inline-flex;align-items:center;gap:8px"
+                onclick={() => { downloadJson(); showFormatMenu = false; }}
+              >
+                <i class="on-icon on-icon-download" style="--on-icon-size:13px" aria-hidden="true"></i>
+                Export JSON
+              </button>
+              <button
+                class="on-btn"
+                data-variant="ghost"
+                data-size="sm"
+                type="button"
+                style="width:100%;height:32px;justify-content:flex-start;padding:0 8px;font-size:12.5px;display:inline-flex;align-items:center;gap:8px;color:var(--on-fg-muted)"
+                disabled={Boolean(aiBusyKey)}
+                onclick={() => { resetToDefault(); showFormatMenu = false; }}
+              >
+                <i class="on-icon on-icon-rotate-ccw" style="--on-icon-size:13px" aria-hidden="true"></i>
+                Reset to Master Profile
+              </button>
+            </div>
+          </div>
+        {/if}
       </div>
     </div>
 
