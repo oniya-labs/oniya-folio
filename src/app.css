@@ -205,9 +205,15 @@ h1, h2, h3, h4, strong, b, .on-card-title {
     width: 100% !important;
     gap: 0 !important;
   }
-  .resume-sheet {
+  .resume-sheet:not([data-custom-bg="true"]) {
     background: #ffffff !important;
     color: #0f172a !important;
+  }
+  .resume-sheet[data-custom-bg="true"] {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .resume-sheet {
     border: 0 !important;
     box-shadow: none !important;
     padding: 0 !important;

@@ -5,9 +5,10 @@
   import { tick } from "svelte";
   import { formatSkillLabel } from "../lib/parser.js";
   import { enhanceWithMink, MINK_FLAVORS } from "../lib/minkAi.js";
-  import { RESUME_TEMPLATES, RESUME_FONTS } from "../lib/templates.js";
+  import { RESUME_TEMPLATES, RESUME_FONTS, RESUME_BACKGROUNDS } from "../lib/templates.js";
 
   const RESUME_FONT_KEY = "oniya-folio-resume-font-v1";
+  const RESUME_BG_KEY = "oniya-folio-resume-bg-v1";
   let resumeFont = $state((() => {
     try {
       const saved = localStorage.getItem(RESUME_FONT_KEY);
@@ -15,7 +16,19 @@
     } catch {}
     return "default";
   })());
+  let resumeBg = $state((() => {
+    try {
+      const saved = localStorage.getItem(RESUME_BG_KEY);
+      if (saved && RESUME_BACKGROUNDS.some((b) => b.value === saved)) return saved;
+    } catch {}
+    return "default";
+  })());
   let activeFontEntry = $derived(RESUME_FONTS.find((f) => f.value === resumeFont) || RESUME_FONTS[0]);
+  let activeBgEntry = $derived(RESUME_BACKGROUNDS.find((b) => b.value === resumeBg) || RESUME_BACKGROUNDS[0]);
+
+  $effect(() => {
+    try { localStorage.setItem(RESUME_BG_KEY, activeBgEntry.value); } catch {}
+  });
 
   $effect(() => {
     const f = activeFontEntry;
@@ -475,6 +488,19 @@
             {/each}
           </select>
         </div>
+        <div style="width:140px;flex:0 0 140px">
+          <select
+            class="on-select"
+            bind:value={resumeBg}
+            aria-label="Paper background color"
+            title="Paper background color"
+            style="height:32px;width:100%;font-family:inherit;font-size:12.5px;font-weight:500"
+          >
+            {#each RESUME_BACKGROUNDS as b}
+              <option value={b.value}>{b.label}</option>
+            {/each}
+          </select>
+        </div>
         <span style="width:1px;height:18px;background:var(--on-border)" aria-hidden="true"></span>
         {#if copyMsg}<span class="on-badge" style="font-size:11.5px;color:var(--on-accent);border-color:color-mix(in srgb,var(--on-accent) 35%,var(--on-border))">{copyMsg}</span>{/if}
         <button
@@ -594,7 +620,8 @@
     class="on-card resume-sheet"
     data-template={resumeTemplate}
     data-custom-font={activeFontEntry.family ? "true" : undefined}
-    style={`padding:28px 32px;width:100%${activeFontEntry.family ? `;--resume-font-family:${activeFontEntry.family}` : ""}`}
+    data-custom-bg={activeBgEntry.bg ? "true" : undefined}
+    style={`padding:28px 32px;width:100%${activeFontEntry.family ? `;--resume-font-family:${activeFontEntry.family}` : ""}${activeBgEntry.bg ? `;background-color:${activeBgEntry.bg};color:${activeBgEntry.fg};--on-bg:${activeBgEntry.bg};--on-surface:${activeBgEntry.bg};--on-surface-muted:${activeBgEntry.bg};--on-fg:${activeBgEntry.fg};--on-fg-muted:${activeBgEntry.muted};--on-border:${activeBgEntry.border};color-scheme:light` : ""}`}
   >
     <!-- Header -->
     <header

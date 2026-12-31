@@ -28,3 +28,14 @@ export const RESUME_FONTS = [
   { value: "Lora", label: "Lora", family: "'Lora', serif", gf: "Lora:wght@400;500;600;700" },
   { value: "JetBrains Mono", label: "JetBrains Mono", family: "'JetBrains Mono', monospace", gf: "JetBrains+Mono:wght@400;500;700" },
 ];
+
+export const RESUME_BACKGROUNDS = [
+  { value: "default", label: "Default Paper", bg: "", fg: "", muted: "", border: "" },
+  { value: "white", label: "Pure White", bg: "#ffffff", fg: "#0f172a", muted: "#475569", border: "#cbd5e1" },
+  { value: "ivory", label: "Soft Ivory", bg: "#fdfcf7", fg: "#1c1917", muted: "#57534e", border: "#e7e5e4" },
+  { value: "cream", label: "Warm Cream", bg: "#faf5eb", fg: "#1c1917", muted: "#57534e", border: "#e5dccb" },
+  { value: "sandy", label: "Sandy", bg: "#f5ebd9", fg: "#231c15", muted: "#615345", border: "#dfd0b6" },
+  { value: "light-brown", label: "Light Brown", bg: "#ede0ce", fg: "#261d14", muted: "#5e4e3e", border: "#d4c0a5" },
+  { value: "sage", label: "Sage Mist", bg: "#f2f6f2", fg: "#14241a", muted: "#465c4e", border: "#d1dfd5" },
+  { value: "cool-slate", label: "Cool Slate", bg: "#f3f6fa", fg: "#0f172a", muted: "#475569", border: "#cbd5e1" },
+];
