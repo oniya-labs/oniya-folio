@@ -1335,14 +1335,14 @@ export function buildOutreachPrompt({
   const expDigest = (profile?.experience || [])
     .slice(0, kind === "kudos" ? 2 : 3)
     .map((e, idx) => {
-      const head = [e.title, e.company].filter(Boolean).join(" at ");
-      if (kind === "kudos") return head;
-      const b = (e.bullets || []).slice(0, 1).join(" ").slice(0, 160);
-      return `${idx + 1}. ${head}${b ? ` — ${b}` : ""}`;
+      if (kind === "kudos") return [e.title, e.company].filter(Boolean).join(" at ");
+      const head = [e.company, e.title].filter(Boolean).join(" — ");
+      const b = (e.bullets || []).slice(0, 1).join(" ").slice(0, 150);
+      return `${idx + 1}. ${head}${b ? `: ${b}` : ""}`;
     })
     .filter(Boolean)
     .join(kind === "kudos" ? ", " : "\n");
-  const shortSummary = String(profile?.summary || "").trim().slice(0, 220);
+  const shortSummary = expDigest ? "" : String(profile?.summary || "").trim().slice(0, 220);
 
   const flavorList = Array.isArray(flavor) ? flavor : [];
   const flavorHints = flavorList
@@ -1379,9 +1379,9 @@ Message:`;
 Target Role: ${roleTitle}${company ? ` at ${company}` : ""}
 Matched Skills: ${matched || "None"}
 Target JD Skills: ${targetSkills || "None"}
-${reqs ? `Key JD Requirements: ${reqs}\n` : ""}${shortSummary ? `Background: ${shortSummary}\n` : ""}${expDigest ? `Verified Roles (keep each title and project strictly tied to its exact company):\n${expDigest}\n` : ""}Tone: ${tone || "executive"}${extraBlock}
+${reqs ? `Key JD Requirements: ${reqs}\n` : ""}${shortSummary ? `Background: ${shortSummary}\n` : ""}${expDigest ? `Past Employers (each line is a separate job — never combine two companies under one title):\n${expDigest}\n` : ""}Tone: ${tone || "executive"}${extraBlock}
 
-Task: Write a ${isFullCover ? "complete 3-paragraph cover letter (180-230 words)" : "concise 2-paragraph cover letter (120-160 words)"} in flowing plain-text prose only (no bullet points, no section headings, no bracket placeholders, no invented degrees or universities). Keep each title and achievement strictly paired with its exact company from Verified Roles, and never imply ${senderName} already works at ${company || "the target company"}. Open with "${salutation}", connect the verified roles and Matched Skills to ${roleTitle}${company ? ` at ${company}` : ""}, and end with a complete closing paragraph followed by:
+Task: Write a ${isFullCover ? "complete 3-paragraph cover letter (180-230 words)" : "concise 2-paragraph cover letter (120-160 words)"} in flowing plain-text prose only (no bullet points, no headings, no brackets, no invented degrees). Write as an external applicant applying to join ${company || "the company"} (never say "at ${company || "the company"}" as if already employed there, or "our teams"). Mention only 1-2 specific past jobs accurately from Past Employers without combining companies into one title. Open with "${salutation}" and end with:
 Sincerely,
 ${senderName}
 
