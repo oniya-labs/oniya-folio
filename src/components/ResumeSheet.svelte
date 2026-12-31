@@ -28,6 +28,9 @@
 
   $effect(() => {
     try { localStorage.setItem(RESUME_BG_KEY, activeBgEntry.value); } catch {}
+    if (typeof document !== "undefined") {
+      document.documentElement.style.setProperty("--resume-print-bg", activeBgEntry.bg || "#ffffff");
+    }
   });
 
   $effect(() => {

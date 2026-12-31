@@ -209,9 +209,22 @@ h1, h2, h3, h4, strong, b, .on-card-title {
     background: #ffffff !important;
     color: #0f172a !important;
   }
+  body:has(.resume-sheet[data-custom-bg="true"]),
+  .folio-shell:has(.resume-sheet[data-custom-bg="true"]),
   .resume-sheet[data-custom-bg="true"] {
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
+    background: var(--resume-print-bg, #ffffff) !important;
+    background-color: var(--resume-print-bg, #ffffff) !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  body:has(.resume-sheet[data-custom-bg="true"])::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    background: var(--resume-print-bg, #ffffff) !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
   .resume-sheet {
     border: 0 !important;
