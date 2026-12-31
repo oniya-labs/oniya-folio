@@ -15,6 +15,7 @@ let loadedTier = _hmr.loadedTier;
 
 export const MINK_TIERS = [
   { id: "mink-1.5b", label: "Mink S (0.5B)", desc: "Local 0.5B model on WebGPU / WASM SIMD" },
+  { id: "rhino-qa", label: "Rhino QA (Qwen3-1.7B)", desc: "1.7B writing & reasoning model on WebGPU (~1.1 GB, no LoRA)" },
 ];
 
 export const MINK_FLAVORS = [
@@ -69,6 +70,24 @@ export async function ensureMinkEngine(backendPref = "gpu") {
     );
     return { ...entry, artifacts: arts };
   });
+
+  // Expose standalone single-artifact Rhino QA (Qwen3-1.7B) so selecting it only pulls 1.1 GB instead of the full 13-role herd.
+  const rhinoBase = sdk.DEFAULT_WEB_CATALOG.find((e) => e.id === "rhino");
+  const rhinoQaArt = rhinoBase?.artifacts?.find((a) => a.filename.includes("rhino-qa-1.7b"));
+  if (rhinoQaArt && !catalog.some((e) => e.id === "rhino-qa")) {
+    catalog.push({
+      id: "rhino-qa",
+      name: "Rhino QA (Qwen3-1.7B)",
+      family: "rhino",
+      approxSizeMb: 1100,
+      recommendedRamMb: 2000,
+      webCompatible: true,
+      mobileCompatible: true,
+      preferredWebBackend: "webgpu",
+      description: "Standalone Qwen3-1.7B writing, summary, and cover letter model.",
+      artifacts: [rhinoQaArt],
+    });
+  }
 
   engine = new sdk.NioWebEngine({
     catalog,
@@ -212,8 +231,9 @@ export async function pullAndLoadMink(tierId = "mink-1.5b", backendPref = "gpu",
     });
   }
 
-  const desiredLoraKey = await ensureLoraCached(eng, loraKind);
-  const desiredLoraKind = desiredLoraKey ? loraKind : null;
+  const effectiveLoraKind = tierId === "mink-1.5b" ? loraKind : "none";
+  const desiredLoraKey = effectiveLoraKind === "none" ? undefined : await ensureLoraCached(eng, effectiveLoraKind);
+  const desiredLoraKind = desiredLoraKey ? effectiveLoraKind : null;
 
   if (loadedTier !== tierId || activeLoraKind !== desiredLoraKind || activeLoraKey !== desiredLoraKey) {
     const disp = minkDisplayName(tierId);
