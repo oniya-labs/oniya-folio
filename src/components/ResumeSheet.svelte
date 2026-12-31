@@ -1157,7 +1157,7 @@
 {#if aiStatus && editingSection !== "header"}
   <div class="mink-pill-float no-print" role="status" aria-live="polite">
     <div class="mink-pill-row">
-      <span class="mink-pulse" class:is-error={aiStatus.error}></span>
+      <span class={["mink-pulse", aiStatus.error && "is-error"]}></span>
       <i class="on-icon on-icon-sparkles" style="--on-icon-size:14px;color:var(--on-accent)" aria-hidden="true"></i>
       <span style="font-size:12.5px;font-weight:500;color:{aiStatus.error ? 'var(--on-danger)' : 'var(--on-fg)'}">
         {aiStatus.stage === "generating" && !aiStatus.preview
@@ -1288,7 +1288,7 @@
 
     {#if aiStatus && editingSection === "header"}
       <div class="mink-pill-row" role="status" aria-live="polite" style="padding:8px 12px;border:1px solid var(--on-border);border-radius:10px;background:var(--on-surface-muted,var(--on-surface))">
-        <span class="mink-pulse" class:is-error={aiStatus.error}></span>
+        <span class={["mink-pulse", aiStatus.error && "is-error"]}></span>
         <i class="on-icon on-icon-sparkles" style="--on-icon-size:14px;color:var(--on-accent)" aria-hidden="true"></i>
         <span style="font-size:12.5px;font-weight:500;color:{aiStatus.error ? 'var(--on-danger)' : 'var(--on-fg)'}">
           {aiStatus.stage === "generating" && !aiStatus.preview

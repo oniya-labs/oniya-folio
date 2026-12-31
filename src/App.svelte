@@ -503,7 +503,7 @@
   }
 </script>
 
-<div class="on-shell folio-shell" class:is-sidebar-collapsed={sidebarCollapsed} data-on-preset={preset !== "none" ? preset : undefined}>
+<div class={["on-shell folio-shell", sidebarCollapsed && "is-sidebar-collapsed"]} data-on-preset={preset !== "none" ? preset : undefined}>
   <aside class="on-sidebar no-print">
     <div style="display:flex;align-items:center;justify-content:{sidebarCollapsed ? 'center' : 'flex-start'};gap:10px;padding:6px 4px 14px;border-bottom:1px solid var(--on-border);width:100%">
       <svg width="32" height="32" viewBox="0 0 64 64" fill="none" style="flex-shrink:0" aria-hidden="true">

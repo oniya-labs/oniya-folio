@@ -79,7 +79,31 @@ export async function testTursoConnection(cfg) {
   return true;
 }
 
-export async function pushToTurso(cfg, state) {
+export async function pushToTurso(cfg, state, { force = false } = {}) {
+  if (!force && Number(cfg?.lastSyncedAt || 0) > 0) {
+    const check = await tursoPipeline(cfg, [
+      { type: "execute", stmt: { sql: CREATE_TABLE_SQL } },
+      {
+        type: "execute",
+        stmt: {
+          sql: "SELECT updated_at FROM folio_sync WHERE id = ? LIMIT 1",
+          args: [{ type: "text", value: "workspace" }],
+        },
+      },
+      { type: "close" },
+    ]);
+    const rows = check?.[1]?.response?.result?.rows || [];
+    const remoteUpdatedAt = Number(rows[0]?.[0]?.value || 0);
+    if (remoteUpdatedAt > Number(cfg.lastSyncedAt)) {
+      const err = new Error(
+        "Remote Turso workspace is newer than your last sync. Pull latest changes before pushing."
+      );
+      err.code = "TURSO_CONFLICT";
+      err.remoteUpdatedAt = remoteUpdatedAt;
+      throw err;
+    }
+  }
+
   const now = Date.now();
   const payload = JSON.stringify(state);
   await tursoPipeline(cfg, [

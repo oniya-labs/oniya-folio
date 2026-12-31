@@ -434,7 +434,7 @@
     <label
       class="on-dropzone"
       style="margin-top:14px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:24px;border:1.5px dashed var(--on-border);border-radius:10px;text-align:center"
-      use:dropzone={{ onFiles: handleFiles }}
+      {@attach (el) => { const act = dropzone(el, { onFiles: handleFiles }); return () => act?.destroy?.(); }}
     >
       <input
         type="file"
@@ -574,7 +574,7 @@
           class={["on-textarea", "mink-autogrow", enhancingKey === "summary" && "mink-field-active"]}
           style="width:100%;padding-right:44px"
           rows="4"
-          use:autoGrow={profile.summary}
+          {@attach (el) => { const act = autoGrow(el, profile.summary); return () => act?.destroy?.(); }}
           bind:value={profile.summary}
           placeholder="Brief overview of your experience and strengths..."
         ></textarea>

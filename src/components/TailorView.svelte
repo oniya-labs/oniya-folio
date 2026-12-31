@@ -265,7 +265,7 @@
         {/if}
       </div>
 
-      <div use:dropzone={{ onFiles: handleJdFiles }}>
+      <div {@attach (el) => { const act = dropzone(el, { onFiles: handleJdFiles }); return () => act?.destroy?.(); }}>
         <textarea
           class="on-textarea"
           rows="7"

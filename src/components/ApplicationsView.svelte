@@ -425,7 +425,7 @@
             class="on-input"
             style="height:36px;font-size:16px;font-weight:600;max-width:520px;width:100%"
             bind:value={draftTitle}
-            use:focusOnMount
+            {@attach (el) => { el.focus(); el.select?.(); }}
             placeholder="Application title..."
             onblur={commitEditTitle}
             onkeydown={(e) => {
