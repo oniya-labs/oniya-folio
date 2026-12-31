@@ -1,0 +1,30 @@
+export const RESUME_TEMPLATES = [
+  { value: "classic", label: "Classic" },
+  { value: "modern", label: "Modern (2-Col)" },
+  { value: "compact", label: "Compact" },
+  { value: "executive", label: "Executive" },
+  { value: "minimal", label: "Minimal" },
+  { value: "accent", label: "Accent Bar" },
+  { value: "sidebar-right", label: "Split (Right Bar)" },
+  { value: "technical", label: "Technical" },
+  { value: "editorial", label: "Editorial (2-Col)" },
+  { value: "crimson", label: "Crimson Bold" },
+  { value: "slate", label: "Slate Sidebar" },
+  { value: "atelier", label: "Atelier" },
+  { value: "metro", label: "Metro Clean" },
+];
+
+export const RESUME_FONTS = [
+  { value: "default", label: "Default Font", family: "" },
+  { value: "Inter", label: "Inter", family: "'Inter', sans-serif", gf: "Inter:wght@400;500;600;700;800" },
+  { value: "Roboto", label: "Roboto", family: "'Roboto', sans-serif", gf: "Roboto:wght@400;500;700" },
+  { value: "Lato", label: "Lato", family: "'Lato', sans-serif", gf: "Lato:wght@400;700;900" },
+  { value: "Plus Jakarta Sans", label: "Plus Jakarta Sans", family: "'Plus Jakarta Sans', sans-serif", gf: "Plus+Jakarta+Sans:wght@400;500;600;700;800" },
+  { value: "DM Sans", label: "DM Sans", family: "'DM Sans', sans-serif", gf: "DM+Sans:wght@400;500;600;700" },
+  { value: "Work Sans", label: "Work Sans", family: "'Work Sans', sans-serif", gf: "Work+Sans:wght@400;500;600;700" },
+  { value: "Source Sans 3", label: "Source Sans 3", family: "'Source Sans 3', sans-serif", gf: "Source+Sans+3:wght@400;500;600;700" },
+  { value: "Merriweather", label: "Merriweather", family: "'Merriweather', serif", gf: "Merriweather:wght@400;700" },
+  { value: "Playfair Display", label: "Playfair Display", family: "'Playfair Display', serif", gf: "Playfair+Display:wght@400;600;700" },
+  { value: "Lora", label: "Lora", family: "'Lora', serif", gf: "Lora:wght@400;500;600;700" },
+  { value: "JetBrains Mono", label: "JetBrains Mono", family: "'JetBrains Mono', monospace", gf: "JetBrains+Mono:wght@400;500;700" },
+];

@@ -802,14 +802,15 @@
     </div>
     <div class="on-field" style="display:flex;flex-direction:column;gap:8px;padding:4px 0">
       <label class="on-label" for="tailor-headline-prompt" style="margin:0">Custom prompt (optional)</label>
-      <input
+      <textarea
         id="tailor-headline-prompt"
         bind:this={headlineInputEl}
-        class="on-input"
-        style="height:40px;padding:0 12px"
+        class="on-textarea"
+        rows="3"
+        style="min-height:76px;padding:10px 12px;resize:vertical"
         bind:value={headlineCustomPrompt}
         placeholder="e.g. emphasize Staff Engineer, distributed systems..."
-      />
+      ></textarea>
       <p class="on-card-desc" style="margin:2px 0 0;font-size:12px">Leave blank to tailor automatically from your profile and the JD.</p>
       <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">
         {#each MINK_FLAVORS as fl}

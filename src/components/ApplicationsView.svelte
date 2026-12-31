@@ -11,6 +11,7 @@
     appSubTab = $bindable("tailor"),
     profile,
     aiSettings = { tierId: "mink-1.5b", backend: "gpu" },
+    resumeTemplate = $bindable("classic"),
     onUpdateProfile,
     onNavigate,
   } = $props();
@@ -486,6 +487,7 @@
         application={activeApp}
         jd={activeJd}
         {aiSettings}
+        bind:resumeTemplate
         experienceFormat={activeApp.experienceFormat || "bullets"}
         onExperienceFormatChange={(val) => updateActiveApp({ experienceFormat: val })}
         onProfileEdit={handleResumeEdit}

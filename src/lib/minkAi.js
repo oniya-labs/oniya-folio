@@ -29,6 +29,8 @@ export const MINK_FLAVORS = [
   { id: "concise", label: "Concise", prompt: "keep concise, crisp, and high-signal" },
   { id: "ats", label: "ATS-Friendly", prompt: "optimize with clear, ATS-friendly industry terminology" },
   { id: "no-employers", label: "No Employers", prompt: "without mentioning employer or company names" },
+  { id: "no-projects", label: "No Open Source", prompt: "without mentioning open-source or personal projects" },
+  { id: "no-skills", label: "No Tech Stack", prompt: "without listing individual programming languages or tools" },
 ];
 
 export function minkDisplayName(tierId = "mink-1.5b") {
@@ -72,13 +74,13 @@ export async function ensureMinkEngine(backendPref = "gpu") {
     catalog,
     webGpuRunner,
     wasmOptions: {
+      nCtx: 1024,
+      nBatch: 256,
       wllamaFactory: async () => {
         const { Wllama } = await import("@wllama/wllama");
         const base = import.meta.env?.BASE_URL || "/";
         return new Wllama({
           default: `${base}wasm/wllama.wasm`,
-          "single-thread/wllama.wasm": `${base}wasm/single-thread/wllama.wasm`,
-          "multi-thread/wllama.wasm": `${base}wasm/multi-thread/wllama.wasm`,
         });
       },
     },
@@ -116,19 +118,20 @@ export async function getMinkStatus(tierId = "mink-1.5b", backendPref = "gpu") {
 const LORA_RELEASE_BASE = "https://github.com/oniya-labs/oniya-folio/releases/download/v0.1.0-loras";
 
 const LORA_CONFIGS = {
-  summary: { key: "resume-summary-lora-v13.tar.gz", file: "resume-summary-lora.tar.gz" },
-  headline: { key: "resume-headline-lora-v3.tar.gz", file: "resume-headline-lora.tar.gz" },
+  summary: { key: "resume-summary-lora-v15.tar.gz", file: "resume-summary-lora.tar.gz" },
+  headline: { key: "resume-headline-lora-v4.tar.gz", file: "resume-headline-lora.tar.gz" },
   score: { key: "resume-score-lora-v3.tar.gz", file: "resume-score-lora.tar.gz" },
-  bullets: { key: "resume-bullets-lora-v6.tar.gz", file: "resume-bullets-lora.tar.gz" },
+  bullets: { key: "resume-bullets-lora-v15.tar.gz", file: "resume-bullets-lora.tar.gz" },
   prose: { key: "resume-prose-lora-v6.tar.gz", file: "resume-prose-lora.tar.gz" },
   weave: { key: "resume-weave-lora-v6.tar.gz", file: "resume-weave-lora.tar.gz" },
   skills: { key: "resume-skills-lora-v6.tar.gz", file: "resume-skills-lora.tar.gz" },
   parser: { key: "resume-parser-lora-v5.tar.gz", file: "resume-parser-lora.tar.gz" },
   tone: { key: "resume-tone-lora-v4.tar.gz", file: "resume-tone-lora.tar.gz" },
-  verify: { key: "resume-verify-lora-v4.tar.gz", file: "resume-verify-lora.tar.gz" },
+  verify: { key: "resume-verify-lora-v5.tar.gz", file: "resume-verify-lora.tar.gz" },
 };
 
 let activeLoraKind = _hmr.activeLoraKind;
+let activeLoraKey = _hmr.activeLoraKey;
 let activeBackendKind = _hmr.activeBackendKind;
 
 async function gzipBytes(raw) {
@@ -156,9 +159,10 @@ async function ensureLoraCached(eng, kind) {
   try {
     if (!(await eng.storage.has(cfg.key))) {
       const base = import.meta.env?.BASE_URL || "/";
-      const urls = [`${base}lora/${cfg.file}`, `${LORA_RELEASE_BASE}/${cfg.file}`];
+      const ver = encodeURIComponent(cfg.key);
+      const urls = [`${base}lora/${cfg.file}?v=${ver}`, `${LORA_RELEASE_BASE}/${cfg.file}?v=${ver}`];
       for (const url of urls) {
-        const resp = await fetch(url).catch(() => null);
+        const resp = await fetch(url, { cache: "no-store" }).catch(() => null);
         if (!resp?.ok) continue;
         let bytes = new Uint8Array(await resp.arrayBuffer());
         // Vite serves .tar.gz with `Content-Encoding: gzip`, so fetch() transparently gunzips to raw .tar.
@@ -211,7 +215,7 @@ export async function pullAndLoadMink(tierId = "mink-1.5b", backendPref = "gpu",
   const desiredLoraKey = await ensureLoraCached(eng, loraKind);
   const desiredLoraKind = desiredLoraKey ? loraKind : null;
 
-  if (loadedTier !== tierId || activeLoraKind !== desiredLoraKind) {
+  if (loadedTier !== tierId || activeLoraKind !== desiredLoraKind || activeLoraKey !== desiredLoraKey) {
     const disp = minkDisplayName(tierId);
     onProgress?.({ stage: "loading", pct: 100, label: desiredLoraKey ? `Loading ${disp} (${loraKind} LoRA)...` : `Loading ${disp}...` });
     let loaded;
@@ -240,8 +244,10 @@ export async function pullAndLoadMink(tierId = "mink-1.5b", backendPref = "gpu",
     _hmr.loadedTier = tierId;
     const loraActive = Boolean(loaded?.loraName && !loaded?.loraFallbackReason);
     activeLoraKind = loraActive ? loraKind : null;
+    activeLoraKey = loraActive ? desiredLoraKey : null;
     activeBackendKind = loaded?.backend || (backendPref === "cpu" ? "wasm-simd" : "webgpu");
     _hmr.activeLoraKind = activeLoraKind;
+    _hmr.activeLoraKey = activeLoraKey;
     _hmr.activeBackendKind = activeBackendKind;
     console.info("[MinkAI] Loaded:", {
       tierId,
@@ -309,6 +315,7 @@ export function buildEnhancePrompt({
   tone = "executive",
   completeRewrite = false,
   enhanceMode = "polish",
+  minSentences = 0,
 }) {
   const ctx = buildContextHeader(profile, jd);
   const roleOnlyCtx = ctx.split(" | Target Skills:")[0];
@@ -335,10 +342,7 @@ export function buildEnhancePrompt({
       if (sectionType === "headline") {
         return `Fix capitalization and punctuation only in this resume headline, keeping the exact role and specialties:\n${rawExisting}`;
       }
-      if (sectionType === "summary") {
-        return `${ctx}\nOriginal Summary: ${rawExisting}\nProofread Original Summary for grammar, spelling, and punctuation only in plain text without changing facts or structure:\n\nResume Summary:`;
-      }
-      return `${roleOnlyCtx}\nFix grammar, spelling, capitalization, and punctuation only without changing facts or adding new content${sectionType === "exp" && experienceFormat === "bullets" ? " (keep one bullet per line starting with '- ')" : ""}:\n${rawExisting}`;
+      return `${rawExisting}\n\nCorrected:`;
     }
   }
   const extra = combinedExtra;
@@ -356,30 +360,39 @@ export function buildEnhancePrompt({
       : "";
     const summarySnippet = String(profile?.summary || "").replace(/\s+/g, " ").trim().slice(0, 240);
     const rawSkills = (profile?.skills || []).map(formatSkillLabel).filter(Boolean);
-    const highLevelRx = /arch|design|lead|system|agentic|platform|cloud|security|tooling|manage/i;
-    const allSkills = [
-      ...rawSkills.filter((s) => highLevelRx.test(s)),
-      ...rawSkills.filter((s) => !highLevelRx.test(s)),
-    ];
+    const allSkills = rawSkills;
     const jdTitle = String(jd?.title || "").trim();
     const jdSkills = (jd?.allSkills || []).slice(0, 8).join(", ");
     const selected = Array.isArray(sectionData?.selectedSkills) ? sectionData.selectedSkills.map(formatSkillLabel).filter(Boolean) : [];
     const jdTextLow = String(jd?.rawText || "").toLowerCase();
     const jdSkillSet = new Set((jd?.allSkills || []).map((s) => s.toLowerCase()));
-    const matchingSkills = allSkills.filter(
+    const matchingRaw = allSkills.filter(
       (s) => jdSkillSet.has(s.toLowerCase()) || textContainsSkill(jdTextLow, s.toLowerCase())
     );
+    const isCodeLang = (s) => /^(?:javascript|typescript|python|java|go|golang|rust|ruby|php|swift|kotlin|c\+\+|c#|sql|html|css|bash|shell|node\.?js|vue\.?js|react(?:\.js)?|angular|next\.?js|nuxt(?:\.js)?|django|flask|fastapi|express(?:\.js)?|spring|laravel|rails)$/i.test(String(s || "").trim());
+    const matchingSkills = [
+      ...matchingRaw.filter((s) => !isCodeLang(s)),
+      ...matchingRaw.filter((s) => isCodeLang(s)),
+    ];
+    const jdSkillsOrdered = [
+      ...(jd?.allSkills || []).filter((s) => !isCodeLang(s)),
+      ...(jd?.allSkills || []).filter((s) => isCodeLang(s)),
+    ].slice(0, 6).join(", ");
+    const topProfileSkills = [
+      ...allSkills.filter((s) => !isCodeLang(s)),
+      ...allSkills.filter((s) => isCodeLang(s)),
+    ].slice(0, 8);
+    const userCustom = String(customInstruction || "").trim();
     return [
       "Write ONE concise resume headline line in the format '<Role Title> | <Specialty 1>, <Specialty 2>, <Specialty 3>' (at most 12 words, no sentences, no exclamation marks).",
       jdTitle && jdTitle !== "Target Role" ? `Target Job Title: ${jdTitle}` : "",
       selected.length ? `Selected Skills to Emphasize: ${selected.join(", ")}` : "",
-      jdSkills ? `Target Job Skills: ${jdSkills}` : "",
-      matchingSkills.length ? `Candidate Skills Matching Job: ${matchingSkills.join(", ")}` : "",
+      topProfileSkills.length ? `Main Skills (in priority order): ${topProfileSkills.join(", ")}` : "",
+      matchingSkills.length ? `Candidate Skills Matching Job: ${matchingSkills.slice(0, 6).join(", ")}` : "",
+      jdSkillsOrdered ? `Target Job Skills: ${jdSkillsOrdered}` : "",
       usableCurrent ? `Current Headline: ${usableCurrent}` : "",
       roles.length ? `Roles: ${roles.join("; ")}` : "",
-      summarySnippet ? `Summary: ${summarySnippet}` : "",
-      allSkills.length ? `Skills: ${allSkills.join(", ")}` : "",
-      extra ? `Custom Instruction (follow this closely): ${extra}` : "",
+      userCustom ? `Custom Instruction (follow this closely): ${userCustom}` : "",
       "Headline:",
     ].filter(Boolean).join("\n");
   }
@@ -439,6 +452,12 @@ export function buildEnhancePrompt({
     const omitEmployers =
       flavorIds.includes("no-employers") ||
       /\b(?:no|without|omit|exclude|skip|don'?t\s+(?:mention|include|list))\s+(?:my\s+|any\s+)?(?:employer|employers|company|companies|bank|banks)\b/i.test(extra);
+    const omitProjects =
+      flavorIds.includes("no-projects") ||
+      /\b(?:no|without|omit|exclude|skip|don'?t\s+(?:mention|include|list))\s+(?:my\s+|any\s+)?(?:project|projects|open[\s-]?source|opensource)\b/i.test(extra);
+    const omitSkills =
+      flavorIds.includes("no-skills") ||
+      /\b(?:no|without|omit|exclude|skip|don'?t\s+(?:mention|include|list))\s+(?:my\s+|any\s+)?(?:skill|skills|tech\s*stack|technologies|languages)\b/i.test(extra);
     const summaryTone = `Requested Tone: ${tone || "executive"}`;
     const weave = Array.isArray(sectionData.weaveTerms) && sectionData.weaveTerms.length
       ? ` Naturally include these terms: ${sectionData.weaveTerms.join(", ")}.`
@@ -446,39 +465,64 @@ export function buildEnhancePrompt({
     const existingSummary = (sectionData.masterSummary || sectionData.summary || "").trim();
 
     if (effectiveMode === "rewrite" || !existingSummary) {
-      const angles = [
-        "Open with the candidate's core technical strengths and years of experience.",
-        "Open with open-source projects or hands-on systems built (if any), then experience.",
-        "Open with architectural leadership and systems scale across roles.",
-        "Open with the candidate's role and cross-functional delivery track record.",
-        "Write a crisp 2-sentence summary leading with engineering capabilities and delivery.",
-        "Open with production reliability, scalability, and technical leadership.",
+      const allAngles = [
+        "role-impact",
+        "years-stack",
+        "open-source-lead",
+        "architecture-scale",
+        "executive-strategy",
+        "hands-on-builder",
+        "product-delivery",
+        "career-progression",
+        "concise-pitch",
+        "ats-keyword-dense",
+        "leadership-mentorship",
+        "cross-functional",
       ];
-      const angleHint = angles[_rewriteCycle % angles.length];
+      let pool = flavorIds.includes("concise")
+        ? ["concise-pitch", "years-stack", "role-impact", "hands-on-builder"]
+        : allAngles;
+      if (omitProjects || projectNames.length === 0) {
+        pool = pool.filter((a) => a !== "open-source-lead");
+      }
+      if (omitSkills) {
+        pool = pool.filter((a) => a !== "years-stack" && a !== "ats-keyword-dense");
+      }
+      if (pool.length === 0) pool = ["role-impact", "executive-strategy"];
+      const angleId = pool[_rewriteCycle % pool.length];
       _rewriteCycle += 1;
-      const flavorLine = flavorIds.length ? `Requested Flavors: ${flavorIds.join(", ")}` : "";
+      const activeFlavorIds = flavorIds.filter((id) => !(omitProjects && id === "opensource"));
+      const flavorLine = activeFlavorIds.length ? `Requested Flavors: ${activeFlavorIds.join(", ")}` : "";
+      const omitNotes = [
+        omitEmployers ? "without listing employer names" : "",
+        omitProjects ? "without mentioning open-source or personal projects" : "",
+        omitSkills ? "without listing individual programming languages" : "",
+      ].filter(Boolean).join(", ");
+      const minSentNote = minSentences >= 2 ? ` Write at least ${minSentences} complete sentences.` : "";
       const userLines = [
         ctx,
         `Candidate Role: ${cleanHeadline || "Software Engineer"}`,
         yearsText ? `Experience Years: ${yearsText}` : "",
         !omitEmployers && companiesStr ? `Companies: ${companiesStr}` : "",
         !omitEmployers && expDigest ? `Roles: ${expDigest}` : "",
-        skills ? `Skills: ${skills}` : "",
-        projectNames.length ? `Projects: ${projectNames.join(", ")}` : "",
+        !omitSkills && skills ? `Skills: ${skills}` : "",
+        !omitProjects && projectNames.length ? `Projects: ${projectNames.join(", ")}` : "",
         summaryTone,
         flavorLine,
+        `Angle: ${angleId}`,
         extra ? `Custom Instruction: ${extra}` : "",
-        `Write a cohesive, polished ${tone || "executive"}-toned third-person resume summary from these raw profile facts${omitEmployers ? " without listing employer names" : ""}. ${angleHint}${weave}`,
+        `Write a cohesive, polished ${tone || "executive"}-toned third-person resume summary from these raw profile facts following the requested Angle${omitNotes ? ` (${omitNotes})` : ""}.${minSentNote}${weave}`,
         "",
         "Resume Summary:",
       ].filter((x) => x !== "");
       return userLines.join("\n");
     }
 
+    const minSentNote = minSentences >= 2 ? ` Write at least ${minSentences} complete sentences.` : "";
     return `${ctx}
 Original Summary: ${existingSummary}
 ${summaryTone}${extra ? `\nCustom Instruction: ${extra}` : ""}
-Rewrite Original Summary into a polished, ${tone || "executive"}-toned third-person resume paragraph${omitEmployers ? " without listing employer names" : " preserving all company names, role titles, years, and project names"}.${weave}${extra ? ` Focus: ${extra}.` : ""}
+Rewrite Original Summary into a polished, ${tone || "executive"}-toned third-person resume paragraph${omitEmployers ? " without listing employer names" : " preserving all company names, role titles, years, and project names"}.${minSentNote}${weave}${extra ? ` Focus: ${extra}.` : ""}
 
 Resume Summary:`;
   }
@@ -492,7 +536,12 @@ Resume Summary:`;
     if (experienceFormat === "sentences") {
       return `${roleOnlyCtx}\nRole: ${roleHeader}${extraLine}\n${existing ? "Rewrite into" : "Write"} 2-3 cohesive third-person resume sentences from scratch without inventing facts:${weave ? ` (${weave.trim()})` : ""}${existing ? `\n${existing}` : ""}`;
     }
-    return `${roleOnlyCtx}\nRole: ${roleHeader}${extraLine}\n${existing ? "Sharpen these resume bullets" : "Write 2-4 crisp action-verb resume bullets from scratch based on the Role and Custom Instruction"} (one per line starting with "- ", crisp action verbs, third-person resume voice, no invented facts):${weave}${existing ? `\n${existing}` : ""}`;
+    const expDirective = existing
+      ? (extra
+          ? "Sharpen these resume bullets and strictly apply Custom Instruction"
+          : "Sharpen these resume bullets")
+      : "Write 2-4 crisp action-verb resume bullets from scratch based on the Role and Custom Instruction";
+    return `${roleOnlyCtx}\nRole: ${roleHeader}${extraLine}\n${expDirective} (one per line starting with "- ", crisp action verbs, third-person resume voice, no invented facts):${weave}${existing ? `\n${existing}` : ""}`;
   }
 
   if (sectionType === "proj") {
@@ -518,7 +567,7 @@ export function cleanMinkOutput(rawText, sectionType, experienceFormat = "bullet
     .replace(/^(?:Certainly|Sure|Of course|Here(?:'s| is| are))[^:\n]{0,200}:\s*/i, "")
     .replace(/^(Rewritten\s+[^:]+:|Ordered\s+Skills:|Headline:|Summary:|Resume\s+Summary:|Corrected:|Executive\s+(?=[A-Z]))\s*/i, "")
     .replace(/^I\s+am\s+(?:Nio\s+)?Mink,?\s+(?:a|an)?[^.\n]*?(?:with\s+|experience[^.\n]*?[.:]\s*)/i, "")
-    .replace(/\s*(?:This version maintains|If you need any further|Feel free to ask|Let me know if)[\s\S]*$/i, "")
+    .replace(/\s*(?:This version maintains|If you need any further|Feel free to ask|Let me know if|These sentences provide|This summary provides|The above sentences)[\s\S]*$/i, "")
     .replace(/\s*This\s+project\s+aligns\b[^.]*\.\s*$/i, "")
     .replace(/^["']([\s\S]+)["']$/, "$1")
     .trim();
@@ -529,6 +578,8 @@ export function cleanMinkOutput(rawText, sectionType, experienceFormat = "bullet
       .replace(/\s+\d+\.\s*$/, "")
       // Collapse echoed "across <companies> with <N>+ years of experience across <companies>"
       .replace(/\b(across\s+[^.;]+?)\s+((?:with|bringing)\s+\d+\+?\s+years?\b[^.]*?\b\1)\b/gi, "$2")
+      // Collapse "across <companies>, including <roles at companies>" so companies aren't listed twice in Sentence 1
+      .replace(/\s+\bacross\s+[^.;]+?,\s+(including\s+[^.;]*?\bat\s+[^.;]+)/gi, ", $1")
       // Collapse identical adjacent "across X, across X" or "at X, at X"
       .replace(/\b(across\s+[^.;]{3,120}),?\s+\1\b/gi, "$1")
       // Smooth awkward third-person "this individual" phrasing from small base models
@@ -583,9 +634,12 @@ export function cleanMinkOutput(rawText, sectionType, experienceFormat = "bullet
     const stripFirstPerson = (line) =>
       line
         .replace(/^(?:[-•*▪◦]+\s*|\d+[.)]\s*)+/, "")
+        .replace(/^Headquartered\s+in\s+[A-Z][A-Za-z\s.-]{1,35},\s*/i, "")
         .replace(/^(?:I\s+(?:am|was)\s+responsible\s+for|My\s+team\s+(?:is|was)\s+tasked\s+with|I\s+worked\s+on|We\s+worked\s+on)\s+/i, "")
         .replace(/^(?:I|We)\s+(?:am|are|was|were)\s+(?:currently\s+)?/i, "")
         .replace(/^(?:I|We)\s+([a-z]+)/i, (_, v) => v.charAt(0).toUpperCase() + v.slice(1))
+        .replace(/,\s*(?:I|we)\s+(?:am|was)\s+responsible\s+for\s+/gi, ", ")
+        .replace(/\b(?:I|we)\s+(?:am|was)\s+responsible\s+for\s+/gi, "Oversaw ")
         .trim();
 
     const rawLines = text.split("\n").map(stripFirstPerson).filter((l) => l.length > 4);
@@ -610,10 +664,16 @@ export function cleanMinkOutput(rawText, sectionType, experienceFormat = "bullet
   text = text
     .split("\n")
     .map((l) => l.replace(/^[-•*▪◦]+\s*/, "").trim())
-    .filter((l) => l && !/^(?:Candidate\s+)?(?:Headline|Skills|Target\s+Role)\s*:/i.test(l))
+    .filter((l) => l && !/^(?:Candidate\s+)?(?:Headline|Role|Skills|Target\s+Role|Experience\s+Years|Companies|Roles|Projects|Requested\s+(?:Tone|Flavors)|Angle|Custom\s+Instruction)\s*:/i.test(l))
     .join(" ")
-    .replace(/\b(?:Key\s+)?(?:Responsibilities|Summary|Overview|Profile|Experience|Qualifications|Technical\s+Expertise|Team\s+Management|Core\s+Competencies)\s*:\s*/gi, "")
+    .replace(/\b(?:Key\s+)?(?:Responsibilities|Summary|Overview|Profile|Experience(?:\s+Years)?|Companies|Roles|Projects|Qualifications|Technical\s+Expertise|Team\s+Management|Core\s+Competencies)\s*:\s*/gi, "")
     .replace(/(?:^|(?<=[.!?]\s+))[A-Z][A-Za-z0-9 &/-]{1,35}:\s+/g, "")
+    .replace(/\bI\s+am\s+responsible\s+for\s+/gi, "Responsible for ")
+    .replace(/\bI\s+sets?\b/gi, "Sets")
+    .replace(/\bI\s+(?:lead|manage|build|architect|design|deliver|drive)s?\b/gi, (m) => {
+      const verb = m.replace(/^I\s+/i, "").replace(/s$/i, "").toLowerCase();
+      return `${verb.charAt(0).toUpperCase()}${verb.slice(1)}s`;
+    })
     .replace(/\s+-\s+/g, " ")
     .replace(/\bSetted\b/g, "Set")
     .replace(/\s{2,}/g, " ")
@@ -672,6 +732,7 @@ export async function enhanceWithMink({
   flavor = "",
   completeRewrite = false,
   enhanceMode = "polish",
+  minSentences = 0,
   tone = "executive",
   tierId = "mink-1.5b",
   backendPref = "gpu",
@@ -688,19 +749,21 @@ export async function enhanceWithMink({
     Boolean(tone && tone !== "executive") &&
     sectionType === "exp" &&
     experienceFormat === "sentences";
-  const loraKind = sectionType === "headline"
-    ? "headline"
-    : hasWeaveTerms
-      ? "weave"
-      : useToneAdapter
-        ? "tone"
-        : sectionType === "skills"
-          ? "skills"
-          : sectionType === "exp" && experienceFormat === "sentences"
-            ? "prose"
-            : sectionType === "exp" || sectionType === "proj"
-              ? "bullets"
-              : "summary";
+  const loraKind = effectiveMode === "grammar" && sectionType !== "headline" && sectionType !== "skills"
+    ? "verify"
+    : sectionType === "headline"
+      ? "headline"
+      : hasWeaveTerms
+        ? "weave"
+        : useToneAdapter
+          ? "tone"
+          : sectionType === "skills"
+            ? "skills"
+            : sectionType === "exp" && experienceFormat === "sentences"
+              ? "prose"
+              : sectionType === "exp" || sectionType === "proj"
+                ? "bullets"
+                : "summary";
   const LORA_SYSTEM_PROMPTS = {
     score:
       "Evaluate resume-to-job fit. Output only plain-text labeled lines: Skills, Keywords, Experience, ATS, Strengths, Gaps, Verdict.",
@@ -721,10 +784,13 @@ export async function enhanceWithMink({
     verify:
       "Fix grammar, remove pronouns and colon labels, preserve all real facts, and output plain text only.",
   };
-  const systemPrompt = LORA_SYSTEM_PROMPTS[loraKind] || LORA_SYSTEM_PROMPTS.summary;
+  const baseSystemPrompt = LORA_SYSTEM_PROMPTS[loraKind] || LORA_SYSTEM_PROMPTS.summary;
+  const systemPrompt = sectionType === "summary" && minSentences >= 2
+    ? baseSystemPrompt.replace("3-sentence", `${minSentences}-sentence`)
+    : baseSystemPrompt;
   await pullAndLoadMink(tierId, backendPref, onProgress, loraKind);
   const eng = await ensureMinkEngine(backendPref);
-  const prompt = buildEnhancePrompt({ sectionType, sectionData, profile, jd, experienceFormat, customInstruction, flavor, tone, completeRewrite, enhanceMode: effectiveMode });
+  const prompt = buildEnhancePrompt({ sectionType, sectionData, profile, jd, experienceFormat, customInstruction, flavor, tone, completeRewrite, enhanceMode: effectiveMode, minSentences });
 
   const modeTag = activeLoraKind
     ? ` · ${activeLoraKind} LoRA`
@@ -732,27 +798,102 @@ export async function enhanceWithMink({
       ? " · CPU (no LoRA)"
       : "";
   const inputBulletCount = Array.isArray(sectionData?.bullets) ? sectionData.bullets.length : 0;
+  const inputChars = String(sectionData?.summary || sectionData?.masterSummary || profile?.summary || "").length;
   const maxTokens =
     sectionType === "headline"
       ? 48
-      : sectionType === "exp"
-        ? (customInstruction.trim() ? 220 : Math.max(90, Math.min(180, (inputBulletCount || 2) * 55)))
-        : sectionType === "summary"
-          ? 210
-          : 120;
+      : effectiveMode === "grammar"
+        ? Math.min(480, Math.max(220, Math.ceil(inputChars / 2.5) + 60))
+        : sectionType === "exp"
+          ? (customInstruction.trim() ? 220 : Math.max(90, Math.min(180, (inputBulletCount || 2) * 55)))
+          : sectionType === "proj"
+            ? 160
+            : sectionType === "summary"
+              ? (minSentences >= 3 ? 280 : 220)
+              : 120;
+
+  const disp = minkDisplayName(tierId);
+  console.info("[MinkAI] Enhance:", {
+    sectionType,
+    effectiveMode,
+    loraKind,
+    activeLoraKind,
+    activeLoraKey,
+    activeBackendKind,
+    customInstruction,
+    temperature: effectiveMode === "grammar" || sectionType === "exp" ? 0.0 : effectiveMode === "rewrite" ? 0.2 : sectionType === "summary" ? 0.15 : (jd ? 0.12 : 0.25),
+    prompt,
+  });
+  onProgress?.({ stage: "generating", pct: 0, label: `Generating with ${disp}${modeTag}...`, preview: "" });
+
+  if (effectiveMode === "grammar" && sectionType === "summary") {
+    const rawSummary = String(sectionData?.summary || sectionData?.masterSummary || profile?.summary || "").trim();
+    const sents = rawSummary.split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean);
+    const outSents = [];
+    for (let i = 0; i < sents.length; i++) {
+      if (signal?.aborted) break;
+      const sent = sents[i];
+      let fixed = "";
+      onProgress?.({
+        stage: "generating",
+        pct: Math.round((i / Math.max(1, sents.length)) * 100),
+        label: `Checking grammar (${i + 1}/${sents.length}) with ${disp}...`,
+        preview: [...outSents, sent].join(" "),
+      });
+      await runMinkChat(
+        eng,
+        {
+          systemPrompt: "Fix grammar, word-form, spelling, and punctuation errors in the sentence. Preserve all facts, companies, titles, and proper-noun casing. Output ONLY the corrected sentence.",
+          userPrompt: `Sentence: ${sent}\nCorrected:`,
+          maxTokens: Math.min(160, Math.max(48, Math.ceil(sent.length / 2) + 24)),
+          temperature: 0.0,
+          repeatPenalty: 1.0,
+          signal,
+        },
+        (tok) => {
+          fixed += tok;
+        }
+      );
+      let cleanedSent = cleanMinkOutput(fixed, "summary", experienceFormat);
+      // Restore mixed-case proper nouns and exact job titles from the original sentence if grammar-check altered them (e.g. "Head, IT Asset, and Inventory" -> "Head, IT Asset and Inventory")
+      if (cleanedSent) {
+        const officialTitles = [
+          String(profile?.headline || "").split("|")[0].trim(),
+          ...(profile?.experience || []).map((e) => String(e?.title || "").trim()),
+        ].filter((t) => t.length > 4 && t.includes(","));
+        for (const origTitle of officialTitles) {
+          if (!sent.includes(origTitle)) continue;
+          const escT = origTitle
+            .replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+            .replace(/\s+and\s+/gi, ",?\\s+and\\s+");
+          cleanedSent = cleanedSent.replace(new RegExp(escT, "gi"), origTitle);
+        }
+        const mixedCaseWords = sent.match(/\b[A-Za-z]*[a-z][A-Za-z]*[A-Z][A-Za-z]*\b/g) || [];
+        for (const origWord of mixedCaseWords) {
+          const flexPattern = origWord
+            .split("")
+            .map((ch, idx) => (idx > 0 && /[A-Z]/.test(ch) ? `-?${ch}` : ch.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")))
+            .join("");
+          cleanedSent = cleanedSent.replace(new RegExp(`\\b${flexPattern}\\b`, "gi"), origWord);
+        }
+      }
+      // Guard: if the 0.5B model rewrote/truncated wildly, keep the original sentence
+      const keepFixed = cleanedSent && cleanedSent.length >= sent.length * 0.6 && cleanedSent.length <= sent.length * 1.4;
+      outSents.push(keepFixed ? cleanedSent : sent);
+    }
+    return outSents.join(" ").trim();
+  }
 
   let fullText = "";
   let tokenCount = 0;
-  const disp = minkDisplayName(tierId);
-  onProgress?.({ stage: "generating", pct: 0, label: `Generating with ${disp}${modeTag}...`, preview: "" });
   await runMinkChat(
     eng,
     {
       systemPrompt,
       userPrompt: prompt,
       maxTokens,
-      temperature: effectiveMode === "grammar" ? 0.08 : effectiveMode === "rewrite" ? 0.8 : sectionType === "summary" ? 0.15 : (jd || sectionType === "exp" ? 0.12 : 0.25),
-      repeatPenalty: 1.05,
+      temperature: effectiveMode === "grammar" || sectionType === "exp" || sectionType === "proj" ? 0.0 : effectiveMode === "rewrite" ? 0.2 : sectionType === "summary" ? 0.15 : (jd ? 0.12 : 0.25),
+      repeatPenalty: sectionType === "proj" ? 1.08 : 1.05,
       signal,
       onStage: (stageLabel) => {
         if (tokenCount === 0) {
@@ -774,14 +915,170 @@ export async function enhanceWithMink({
   );
 
   let cleaned = cleanMinkOutput(fullText, sectionType, experienceFormat);
+  console.info("[MinkAI] Output:", { sectionType, loraKind, activeLoraKey, fullText, cleaned });
+
+  // General Mink fallback for quantized 0.5B copy-bias: when an explicit "Add/Include/Mention ..."
+  // instruction on existing bullets is ignored by the single-pass output, ask the same bullets LoRA
+  // in a focused bullet-only call (no existing bullets to distract attention) to draft the new bullet(s).
+  if (
+    sectionType === "exp" &&
+    experienceFormat === "bullets" &&
+    Array.isArray(cleaned) &&
+    inputBulletCount > 0 &&
+    !completeRewrite &&
+    effectiveMode !== "grammar" &&
+    !signal?.aborted
+  ) {
+    const rawInstr = String(customInstruction || "").trim();
+    const addMatch = rawInstr.match(/^(?:please\s+)?(?:(?:also|and)\s+)?(?:add|include|append|insert|mention)\s+(.+)$/i);
+    if (addMatch) {
+      const factText = addMatch[1]
+        .replace(/^(?:a\s+|an\s+|the\s+)?(?:new\s+)?(?:bullet|point|line|item)(?:\s+(?:about|for|saying|stating|on|with))?\s+/i, "")
+        .trim();
+      const genericStop = new Set([
+        "the", "and", "for", "with", "that", "this", "from", "into", "using", "used",
+        "use", "also", "more", "some", "have", "has", "was", "were", "are", "been",
+        "our", "your", "their", "about", "over", "under", "across", "within", "through",
+        "bullet", "bullets", "point", "points", "line", "mention", "include", "add",
+      ]);
+      const keyTokens = Array.from(
+        new Set(
+          (factText.match(/[A-Za-z][A-Za-z0-9+#./-]{1,}/g) || [])
+            .map((t) => t.replace(/[.,;:!?]+$/, ""))
+            .filter((t) => {
+              const low = t.toLowerCase();
+              if (genericStop.has(low)) return false;
+              return t.length >= 3 || (t.length >= 2 && t === t.toUpperCase());
+            })
+        )
+      );
+      if (keyTokens.length > 0) {
+        const outLow = cleaned.join(" ").toLowerCase();
+        const missing = keyTokens.filter((t) => !textContainsSkill(outLow, t.toLowerCase()));
+        if (missing.length / keyTokens.length >= 0.5) {
+          const roleHeader = `${sectionData.title || "Role"}${sectionData.company ? ` at ${sectionData.company}` : ""}`;
+          const focusedPrompt = `${roleOnlyCtx}\nRole: ${roleHeader}\nCustom Instruction: ${factText}\nWrite 1 crisp action-verb resume bullet from scratch based on the Role and Custom Instruction (one per line starting with "- ", crisp action verbs, third-person resume voice, no invented facts):`;
+          let addText = "";
+          onProgress?.({
+            stage: "generating",
+            pct: 92,
+            label: `Applying instruction with ${disp}${modeTag}...`,
+            preview: fullText,
+          });
+          await runMinkChat(
+            eng,
+            {
+              systemPrompt,
+              userPrompt: focusedPrompt,
+              maxTokens: 72,
+              temperature: 0.0,
+              repeatPenalty: 1.05,
+              signal,
+            },
+            (tok) => {
+              addText += tok;
+            }
+          );
+          const addedBullets = cleanMinkOutput(addText, "exp", "bullets");
+          console.info("[MinkAI] Add-pass:", { factText, keyTokens, missing, addText, addedBullets });
+          if (Array.isArray(addedBullets) && addedBullets.length > 0) {
+            const existingLow = new Set(cleaned.map((b) => b.toLowerCase().trim()));
+            for (const b of addedBullets.slice(0, 2)) {
+              const norm = b.toLowerCase().trim();
+              if (norm && !existingLow.has(norm)) {
+                cleaned = [...cleaned, b];
+                existingLow.add(norm);
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  const repairSummaryEntities = (text) => {
+    if (!text || typeof text !== "string") return text;
+    const exps = (profile?.experience || []).filter((e) => e?.title && e?.company);
+    const companies = Array.from(new Set(exps.map((e) => String(e.company).trim()).filter(Boolean)));
+    let out = text;
+    const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+    // 1. Fix "<Title> at <Co1>, <Co2>" -> "<Title> across <Co1>, <Co2>"
+    if (companies.length >= 2) {
+      const compAlt = companies.map(esc).join("|");
+      out = out.replace(
+        new RegExp(`\\bat\\s+((?:${compAlt})(?:\\s*,\\s*(?:${compAlt}))+)`, "g"),
+        "across $1"
+      );
+    }
+
+    // 2. Fix "<RoleTitle> at <WrongCompany>" when RoleTitle uniquely maps to a different real company
+    const titleCounts = new Map();
+    for (const e of exps) {
+      const k = String(e.title).trim().toLowerCase();
+      titleCounts.set(k, (titleCounts.get(k) || 0) + 1);
+    }
+    for (const e of exps) {
+      const title = String(e.title).trim();
+      const realCo = String(e.company).trim();
+      if (titleCounts.get(title.toLowerCase()) !== 1) continue;
+      for (const otherCo of companies) {
+        if (otherCo.toLowerCase() === realCo.toLowerCase()) continue;
+        const rx = new RegExp(`(${esc(title)}\\s+at\\s+)${esc(otherCo)}\\b`, "gi");
+        out = out.replace(rx, `$1${realCo}`);
+      }
+    }
+
+    // 3. Drop dangling ", <Company>." at end of an "including <role at co>, <OrphanCo>." clause if <OrphanCo> already appeared earlier
+    for (const co of companies) {
+      const orphanRx = new RegExp(`(\\bincluding\\b[^.]*\\bat\\s+[^.,]+),\\s*${esc(co)}(?=\\.)`, "gi");
+      if (orphanRx.test(out)) {
+        const beforeOrphan = out.replace(orphanRx, "$1");
+        if (beforeOrphan.toLowerCase().includes(co.toLowerCase())) {
+          out = beforeOrphan;
+        }
+      }
+    }
+
+    // 4. Drop hallucinated open-source sentence when "No Open Source" is active or when it names a company instead of real projects
+    const activeFlavorList = Array.isArray(flavor) ? flavor : [flavor].filter(Boolean);
+    const omitProjectsFlag =
+      activeFlavorList.includes("no-projects") ||
+      /\b(?:no|without|omit|exclude|skip|don'?t\s+(?:mention|include|list))\s+(?:my\s+|any\s+)?(?:project|projects|open[\s-]?source|opensource)\b/i.test(String(customInstruction || ""));
+    const realProjectNames = new Set(
+      (profile?.projects || []).map((p) => String(p?.name || "").trim().toLowerCase()).filter(Boolean)
+    );
+    const nonProjectCompanies = companies
+      .map((c) => c.replace(/\.+$/, "").trim())
+      .filter((c) => c && !realProjectNames.has(c.toLowerCase()));
+    if (omitProjectsFlag || nonProjectCompanies.length) {
+      out = out
+        .split(/(?<=[.!?])\s+/)
+        .filter((sent) => {
+          if (!/\bopen[\s-]?source\b/i.test(sent)) return true;
+          if (omitProjectsFlag) return false;
+          return !nonProjectCompanies.some((co) =>
+            new RegExp(`(?:^|[^a-z0-9])${esc(co)}(?:$|[^a-z0-9])`, "i").test(sent)
+          );
+        })
+        .join(" ")
+        .trim();
+    }
+    return out.replace(/\s{2,}/g, " ").trim();
+  };
 
   if (sectionType === "summary" && typeof cleaned === "string") {
+    const requiredSentences = effectiveMode === "grammar" ? 1 : (minSentences >= 2 ? minSentences : 2);
+    const minChars = requiredSentences >= 3 ? 185 : 135;
     const isCutOff = (s) => {
       const t = s.trim();
       if (!t) return true;
       if (/\.\.\.$/.test(t) || /…$/.test(t)) return true;
       if (!/[.!?]$/.test(t)) return true;
-      if (effectiveMode !== "grammar" && t.length < 110) return true;
+      if (effectiveMode !== "grammar") {
+        const sentCount = t.split(/[.!?](?:\s+|$)/).filter((x) => x.trim().length > 8).length;
+        if (sentCount < requiredSentences || t.length < minChars) return true;
+      }
       return false;
     };
     if (isCutOff(cleaned) && !signal?.aborted) {
@@ -793,7 +1090,7 @@ export async function enhanceWithMink({
         {
           systemPrompt,
           userPrompt: prompt,
-          maxTokens: 250,
+          maxTokens: Math.max(250, requiredSentences * 80),
           temperature: 0.35,
           repeatPenalty: 1.08,
           signal,
@@ -814,6 +1111,49 @@ export async function enhanceWithMink({
       if (retryCleaned && (!isCutOff(retryCleaned) || retryCleaned.length > cleaned.length)) {
         cleaned = retryCleaned;
       }
+      // If user explicitly asked for N sentences and the 3-sentence summary LoRA stopped short, expand using the prose LoRA over individual experience roles
+      const countSents = (s) => s.split(/[.!?](?:\s+|$)/).filter((x) => x.trim().length > 8).length;
+      const expsForCont = (profile?.experience || []).filter((e) => e?.title || e?.company);
+      if (effectiveMode !== "grammar" && countSents(cleaned) > 0 && countSents(cleaned) < requiredSentences && expsForCont.length > 0 && !signal?.aborted) {
+        const contFlavors = Array.isArray(flavor) ? flavor : [flavor].filter(Boolean);
+        const omitEmpCont = contFlavors.includes("no-employers") || /\b(?:no|without|omit|exclude|skip|don'?t\s+(?:mention|include|list))\s+(?:my\s+|any\s+)?(?:employer|employers|company|companies|bank|banks)\b/i.test(customInstruction || "");
+        try { await pullAndLoadMink(tierId, backendPref, onProgress, "prose"); } catch {}
+        for (let idx = 0; idx < expsForCont.length; idx++) {
+          const curCount = countSents(cleaned);
+          if (curCount >= requiredSentences || signal?.aborted) break;
+          const job = expsForCont[idx];
+          const roleHdr = `${job.title || "Role"}${!omitEmpCont && job.company ? ` at ${job.company}` : ""}`;
+          const bulletLines = (job.bullets || []).slice(0, 2).map((b) => `- ${b}`).join("\n");
+          if (!bulletLines) continue;
+          let contText = "";
+          await runMinkChat(
+            eng,
+            {
+              systemPrompt: LORA_SYSTEM_PROMPTS.prose,
+              userPrompt: `Role: ${roleHdr}\nRewrite into 1-2 cohesive third-person resume sentences:\n${bulletLines}`,
+              maxTokens: 110,
+              temperature: 0.25,
+              repeatPenalty: 1.05,
+              signal,
+            },
+            (tok) => {
+              contText += tok;
+              onToken?.(`${cleaned} ${contText}`);
+            }
+          );
+          const contCleaned = cleanMinkOutput(contText, sectionType, experienceFormat);
+          if (!contCleaned || contCleaned.length <= 15) continue;
+          const need = requiredSentences - curCount;
+          const newSents = contCleaned
+            .split(/(?<=[.!?])\s+/)
+            .map((s) => s.trim())
+            .filter((s) => s.length > 15 && !cleaned.toLowerCase().includes(s.toLowerCase().slice(0, 24)));
+          if (newSents.length > 0) {
+            cleaned = `${cleaned} ${newSents.slice(0, need).join(" ")}`.replace(/\s{2,}/g, " ").trim();
+          }
+        }
+        cleaned = repairSummaryEntities(cleaned);
+      }
     }
     if (!/[.!?]$/.test(cleaned)) {
       const lastPeriod = cleaned.lastIndexOf(".");
@@ -821,70 +1161,19 @@ export async function enhanceWithMink({
         cleaned = cleaned.slice(0, lastPeriod + 1).trim();
       }
     }
+    cleaned = repairSummaryEntities(cleaned);
   }
   if (sectionType === "headline" && typeof cleaned === "string") {
-    const looksBad =
-      !cleaned
-      || cleaned.split(/\s+/).length < 3
-      || cleaned.split(/\s+/).length > 16
-      || /:$/.test(cleaned)
-      || /^seeking\b|candidate for|your team|executive resume|example|fixing grammar|spelling|capitalization|punctuation/i.test(cleaned);
-    if (!looksBad && cleaned.includes("|")) {
-      const [rawRole, ...rest] = cleaned.split("|");
+    if (cleaned.includes("|")) {
+      const [rawRolePart, ...rest] = cleaned.split("|");
+      const roleOut = rawRolePart.trim();
       const specs = rest.join("|").split(",").map(formatSkillLabel).filter(Boolean).slice(0, 4).join(", ");
-      return specs ? `${rawRole.trim()} | ${specs}` : rawRole.trim();
+      return specs ? `${roleOut} | ${specs}` : roleOut;
     }
     if (effectiveMode === "grammar") {
-      const currentHead = String(sectionData?.headline || profile?.headline || "").trim();
-      if (currentHead.includes("|")) {
-        const [rawRole, ...rest] = currentHead.split("|");
-        const specs = rest.join("|").split(",").map(formatSkillLabel).filter(Boolean).slice(0, 4).join(", ");
-        return specs ? `${rawRole.trim()} | ${specs}` : rawRole.trim();
-      }
-      return currentHead;
+      return cleaned || String(sectionData?.headline || profile?.headline || "").trim();
     }
-    const roleMatch = String(customInstruction || "").match(/\b((?:staff|principal|senior|lead|chief|head|director|vp|software|backend|frontend|full[\s-]?stack|engineering|technical|solutions|cloud|platform|ai|ml|data)\s+(?:software\s+)?(?:engineer|architect|lead|manager|developer|director))\b/i);
-    const currentHead = String(sectionData?.headline || profile?.headline || "").trim();
-    const usableHeadRole =
-      currentHead && !/^seeking\b|candidate|executive resume|^head:\s*senior/i.test(currentHead) && currentHead.split("|")[0].trim().split(/\s+/).length <= 8
-        ? currentHead.split("|")[0].trim()
-        : "";
-    const role = roleMatch
-      ? roleMatch[1].replace(/\b[a-z]/g, (c) => c.toUpperCase())
-      : (usableHeadRole || String(profile?.experience?.[0]?.title || "Software Engineer").trim());
-    if (!looksBad) {
-      const parts = cleaned.split(",").map(formatSkillLabel).filter((s) => s && s.length <= 36);
-      if (parts.length >= 2 && parts.length <= 5) {
-        return `${role} | ${parts.slice(0, 4).join(", ")}`;
-      }
-    }
-    const jdTextLow = String(jd?.rawText || "").toLowerCase();
-    const jdSkillSet = new Set((jd?.allSkills || []).map((s) => s.toLowerCase()));
-    const jdKwSet = new Set((jd?.keywords || []).map((k) => k.toLowerCase()));
-    const allProfileSkills = (profile?.skills || []).map(formatSkillLabel).filter(Boolean);
-    const jdAligned = allProfileSkills.filter((s) => {
-      const low = s.toLowerCase();
-      if (jdSkillSet.has(low) || textContainsSkill(jdTextLow, low)) return true;
-      return low.split(/\s+/).some((w) => w.length >= 4 && jdKwSet.has(w));
-    });
-    const domainPreferred = allProfileSkills.filter(
-      (s) => /design|arch|lead|manage|system|cloud|security|platform|data|ai|devops|tooling|agentic/i.test(s)
-    );
-    const selected = Array.isArray(sectionData?.selectedSkills) ? sectionData.selectedSkills.map(formatSkillLabel).filter(Boolean) : [];
-    const ranked = [
-      ...selected,
-      ...jdAligned,
-      ...domainPreferred.filter((s) => /arch|design|lead|system|agentic/i.test(s)),
-      ...domainPreferred,
-      ...allProfileSkills,
-    ];
-    const uniqueRanked = Array.from(new Set(ranked));
-    const fallbackSpecs = uniqueRanked.slice(0, 4).join(", ");
-    const candidate = fallbackSpecs ? `${role} | ${fallbackSpecs}` : role;
-    if (candidate === currentHead && uniqueRanked.length > 4) {
-      return `${role} | ${uniqueRanked.slice(2, 6).join(", ")}`;
-    }
-    return candidate;
+    return cleaned;
   }
   if (sectionType === "exp" && experienceFormat === "bullets" && Array.isArray(cleaned) && inputBulletCount > 0) {
     const cap = customInstruction.trim() ? 6 : Math.max(inputBulletCount, 3);

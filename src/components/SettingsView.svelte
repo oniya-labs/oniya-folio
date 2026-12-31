@@ -6,15 +6,49 @@
     pullAndLoadMink,
     clearMinkCache,
   } from "../lib/minkAi.js";
+  import { testTursoConnection } from "../lib/tursoSync.js";
 
   let {
     theme = $bindable("light"),
     preset = $bindable("none"),
+    resumeTemplate = $bindable("classic"),
+    fontScale = $bindable(1),
     aiSettings = $bindable({ tierId: "mink-1.5b", backend: "gpu", tone: "executive" }),
+    tursoConfig = $bindable({ url: "", token: "", lastSyncedAt: 0 }),
+    syncBusy = false,
+    syncStatus = "",
+    syncError = false,
+    onTursoPush,
+    onTursoPull,
     presets = [],
+    resumeTemplates = [],
     profile,
     onClearProfile,
   } = $props();
+
+  let tursoTesting = $state(false);
+  let tursoTestMsg = $state("");
+  let tursoTestError = $state(false);
+
+  async function handleTestTurso() {
+    tursoTesting = true;
+    tursoTestMsg = "";
+    tursoTestError = false;
+    try {
+      await testTursoConnection(tursoConfig);
+      tursoTestMsg = "Connected to Turso successfully.";
+    } catch (err) {
+      tursoTestError = true;
+      tursoTestMsg = err?.message || String(err);
+    } finally {
+      tursoTesting = false;
+    }
+  }
+
+  function stepFontScale(delta) {
+    const next = Math.round((fontScale + delta) * 100) / 100;
+    fontScale = Math.max(0.85, Math.min(1.3, next));
+  }
 
   let statusMsg = $state("");
   let presetOpen = $state(false);
@@ -174,6 +208,69 @@
         {/if}
       </div>
     </div>
+
+    <div class="on-field" style="margin-top:14px">
+      <label class="on-label" for="settings-resume-template">Resume Template</label>
+      <div style="margin-top:4px;max-width:260px">
+        <select
+          id="settings-resume-template"
+          class="on-select"
+          data-size="sm"
+          style="width:100%;font-family:inherit"
+          bind:value={resumeTemplate}
+        >
+          {#each resumeTemplates as tmpl (tmpl.value)}
+            <option value={tmpl.value}>{tmpl.label}</option>
+          {/each}
+        </select>
+      </div>
+      <p class="on-card-desc" style="margin:4px 0 0;font-size:12px">Changes the print-ready resume sheet layout.</p>
+    </div>
+
+    <div class="on-field" style="margin-top:14px">
+      <span class="on-label">Font Size</span>
+      <div style="margin-top:6px">
+        <div
+          style="display:inline-flex;align-items:center;gap:4px;padding:3px;border:1px solid var(--on-border);border-radius:var(--on-radius-md,8px);background:var(--on-surface-muted,transparent)"
+        >
+          <button
+            type="button"
+            class="on-btn"
+            data-variant="outline"
+            data-size="sm"
+            style="min-width:40px;height:28px;border:0;background:var(--on-surface);font-weight:600"
+            disabled={fontScale <= 0.85}
+            onclick={() => stepFontScale(-0.05)}
+            title="Decrease font size"
+          >
+            A−
+          </button>
+          <button
+            type="button"
+            class="on-btn"
+            data-variant="ghost"
+            data-size="sm"
+            style="min-width:56px;height:28px;font-weight:600;color:var(--on-fg)"
+            onclick={() => (fontScale = 1)}
+            title="Reset to 100%"
+          >
+            {Math.round(fontScale * 100)}%
+          </button>
+          <button
+            type="button"
+            class="on-btn"
+            data-variant="outline"
+            data-size="sm"
+            style="min-width:40px;height:28px;border:0;background:var(--on-surface);font-weight:600"
+            disabled={fontScale >= 1.3}
+            onclick={() => stepFontScale(0.05)}
+            title="Increase font size"
+          >
+            A+
+          </button>
+        </div>
+      </div>
+    </div>
   </div>
 
   <div class="on-card">
@@ -272,6 +369,94 @@
         </button>
       {/if}
     </div>
+  </div>
+
+  <div class="on-card">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px;flex-wrap:wrap">
+      <div style="display:flex;align-items:center;gap:8px">
+        <i class="on-icon on-icon-database" style="--on-icon-size:16px;color:var(--on-accent)" aria-hidden="true"></i>
+        <h3 class="on-card-title">Cloud Sync (BYO Turso)</h3>
+      </div>
+      {#if tursoConfig?.url?.trim() && tursoConfig?.token?.trim()}
+        <span class="on-badge" style="font-size:11px;color:var(--on-success,#15803d);border-color:color-mix(in srgb, var(--on-success,#15803d) 30%, var(--on-border))">Configured</span>
+      {:else}
+        <span class="on-badge" style="font-size:11px">Local only</span>
+      {/if}
+    </div>
+    <p class="on-card-desc" style="margin-bottom:14px">
+      Optionally sync all profiles, applications, and preferences to your own Turso database via HTTP. Leave blank to keep everything 100% local in this browser.
+    </p>
+
+    <div class="on-grid-2" style="margin-bottom:12px">
+      <div class="on-field">
+        <label class="on-label" for="turso-url">Turso Database URL</label>
+        <input
+          id="turso-url"
+          class="on-input"
+          type="text"
+          bind:value={tursoConfig.url}
+          placeholder="libsql://your-db-org.turso.io"
+          autocomplete="off"
+        />
+      </div>
+      <div class="on-field">
+        <label class="on-label" for="turso-token">Auth Token</label>
+        <input
+          id="turso-token"
+          class="on-input"
+          type="password"
+          bind:value={tursoConfig.token}
+          placeholder="eyJ..."
+          autocomplete="off"
+        />
+      </div>
+    </div>
+
+    <div class="on-row" style="gap:8px;flex-wrap:wrap;align-items:center">
+      <button
+        type="button"
+        class="on-btn"
+        data-variant="primary"
+        data-size="sm"
+        disabled={syncBusy || tursoTesting || !tursoConfig?.url?.trim() || !tursoConfig?.token?.trim()}
+        onclick={() => onTursoPush?.()}
+      >
+        <i class="on-icon on-icon-upload" style="--on-icon-size:14px" aria-hidden="true"></i>
+        {syncBusy ? "Syncing..." : "Push to Turso"}
+      </button>
+      <button
+        type="button"
+        class="on-btn"
+        data-variant="outline"
+        data-size="sm"
+        disabled={syncBusy || tursoTesting || !tursoConfig?.url?.trim() || !tursoConfig?.token?.trim()}
+        onclick={() => onTursoPull?.()}
+      >
+        <i class="on-icon on-icon-download" style="--on-icon-size:14px" aria-hidden="true"></i>
+        Pull from Turso
+      </button>
+      <button
+        type="button"
+        class="on-btn"
+        data-variant="ghost"
+        data-size="sm"
+        disabled={syncBusy || tursoTesting || !tursoConfig?.url?.trim() || !tursoConfig?.token?.trim()}
+        onclick={handleTestTurso}
+      >
+        {tursoTesting ? "Testing..." : "Test Connection"}
+      </button>
+      {#if tursoConfig?.lastSyncedAt}
+        <span style="font-size:12px;color:var(--on-fg-muted);margin-left:auto">
+          Last synced: {new Date(tursoConfig.lastSyncedAt).toLocaleString()}
+        </span>
+      {/if}
+    </div>
+
+    {#if syncStatus}
+      <p style="margin:8px 0 0;font-size:12px;color:{syncError ? 'var(--on-danger,#dc2626)' : 'var(--on-accent)'}">{syncStatus}</p>
+    {:else if tursoTestMsg}
+      <p style="margin:8px 0 0;font-size:12px;color:{tursoTestError ? 'var(--on-danger,#dc2626)' : 'var(--on-success,#15803d)'}">{tursoTestMsg}</p>
+    {/if}
   </div>
 
   <div class="on-card">

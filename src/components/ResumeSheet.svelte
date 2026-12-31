@@ -5,13 +5,43 @@
   import { tick } from "svelte";
   import { formatSkillLabel } from "../lib/parser.js";
   import { enhanceWithMink, MINK_FLAVORS } from "../lib/minkAi.js";
+  import { RESUME_TEMPLATES, RESUME_FONTS } from "../lib/templates.js";
 
-  let {
+  const RESUME_FONT_KEY = "oniya-folio-resume-font-v1";
+  let resumeFont = $state((() => {
+    try {
+      const saved = localStorage.getItem(RESUME_FONT_KEY);
+      if (saved && RESUME_FONTS.some((f) => f.value === saved)) return saved;
+    } catch {}
+    return "default";
+  })());
+  let activeFontEntry = $derived(RESUME_FONTS.find((f) => f.value === resumeFont) || RESUME_FONTS[0]);
+
+  $effect(() => {
+    const f = activeFontEntry;
+    try { localStorage.setItem(RESUME_FONT_KEY, f.value); } catch {}
+    if (typeof document === "undefined" || !f.gf) return;
+    const id = "resume-google-font";
+    let link = document.getElementById(id);
+    const href = `https://fonts.googleapis.com/css2?family=${f.gf}&display=swap`;
+    if (!link) {
+      link = document.createElement("link");
+      link.id = id;
+      link.rel = "stylesheet";
+      document.head.appendChild(link);
+    }
+    if (link.getAttribute("href") !== href) {
+      link.setAttribute("href", href);
+    }
+  });
+
+    let {
     profile,
     tailorResult,
     application = null,
     jd = null,
     aiSettings = { tierId: "mink-1.5b", backend: "gpu" },
+    resumeTemplate = $bindable("classic"),
     experienceFormat = $bindable("bullets"),
     onExperienceFormatChange,
     onProfileEdit,
@@ -32,6 +62,7 @@
   let customInstruction = $state("");
   let enhanceFlavors = $state([]);
   let enhanceMode = $state("polish");
+  let minSentences = $state(0);
   let selectedMissing = $state([]);
   let aiAbort = null;
   let aiTimer = null;
@@ -151,6 +182,7 @@
         flavor: enhanceFlavors,
         completeRewrite: enhanceMode === "rewrite",
         enhanceMode,
+        minSentences: sectionType === "summary" ? minSentences : 0,
         tone: aiSettings?.tone || "executive",
         tierId: aiSettings.tierId || "mink-1.5b",
         backendPref: aiSettings.backend || "gpu",
@@ -160,7 +192,10 @@
         },
       });
 
-      if (sectionType === "summary") {
+      if (sectionType === "headline") {
+        const nextHead = String(enhanced || sectionData.headline || "").trim();
+        draft = { ...draft, headline: nextHead };
+      } else if (sectionType === "summary") {
         const nextText = String(enhanced || sectionData.summary || "").trim();
         if (sectionData.autoCommit) {
           commitProfile({ summary: nextText });
@@ -223,17 +258,24 @@
     onExperienceFormatChange?.(fmt);
   }
 
+  let headerDialogEl = $state(null);
+
   function startEdit(section, initialDraft) {
     editingSection = section;
     draft = initialDraft;
+    if (section === "header") {
+      if (!headerDialogEl?.open) headerDialogEl?.showModal();
+    }
   }
 
   function cancelEdit() {
+    if (headerDialogEl?.open) headerDialogEl.close();
     editingSection = null;
     draft = {};
   }
 
   function commitProfile(patch) {
+    if (headerDialogEl?.open) headerDialogEl.close();
     const base = structuredClone($state.snapshot(activeProfile));
     onProfileEdit?.({ ...base, ...patch });
     editingSection = null;
@@ -336,7 +378,7 @@
 
 <div class="on-stack">
   <div class="on-card no-print">
-    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
+    <div style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:12px">
       <div>
         <h2 class="on-card-title">Tailored Resume Preview &amp; Export</h2>
         <span class="on-card-desc">
@@ -346,47 +388,13 @@
           {tailorResult ? `Tailored Score: ${tailorResult.afterScore.total}% (was ${tailorResult.beforeScore.total}%)` : "Showing Master Profile"} · Double-click any section to edit
         </span>
       </div>
-      <div class="on-row" style="align-items:center;flex-wrap:wrap;gap:8px">
-        {#if copyMsg}<span style="font-size:12px;color:var(--on-accent)">{copyMsg}</span>{/if}
-        <div class="on-row" style="gap:4px;padding:2px;border:1px solid var(--on-border);border-radius:var(--on-radius-md)">
-          <button
-            class="on-btn"
-            data-variant={experienceFormat === "bullets" ? "primary" : "ghost"}
-            data-size="sm"
-            type="button"
-            onclick={() => setExperienceFormat("bullets")}
-          >
-            <i class="on-icon on-icon-list" style="--on-icon-size:14px" aria-hidden="true"></i>
-            Bullets
-          </button>
-          <button
-            class="on-btn"
-            data-variant={experienceFormat === "sentences" ? "primary" : "ghost"}
-            data-size="sm"
-            type="button"
-            onclick={() => setExperienceFormat("sentences")}
-          >
-            <i class="on-icon on-icon-align-left" style="--on-icon-size:14px" aria-hidden="true"></i>
-            Summary Sentences
-          </button>
-        </div>
+      <div class="on-row" style="align-items:center;gap:8px;flex-wrap:wrap">
         <button
           class="on-btn"
-          data-variant="ghost"
+          data-variant="outline"
           data-size="sm"
           type="button"
-          disabled={Boolean(aiBusyKey)}
-          onclick={resetToDefault}
-          title="Reset tailored resume back to your master profile"
-        >
-          <i class="on-icon on-icon-rotate-ccw" style="--on-icon-size:14px" aria-hidden="true"></i>
-          Reset to Default
-        </button>
-        <button
-          class="on-btn"
-          data-variant="ghost"
-          data-size="sm"
-          type="button"
+          style="height:34px;padding:0 12px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;color:var(--on-accent);border-color:color-mix(in srgb,var(--on-accent) 40%,var(--on-border))"
           disabled={Boolean(aiBusyKey)}
           onclick={openRerenderModal}
           title="Re-render Summary, Skills, and top Experience role with Mink"
@@ -394,17 +402,118 @@
           <i class="on-icon on-icon-sparkles" style="--on-icon-size:14px" aria-hidden="true"></i>
           Re-render with Mink
         </button>
-        <button class="on-btn" data-variant="ghost" data-size="sm" type="button" onclick={copyMarkdown}>
-          <i class="on-icon on-icon-copy" style="--on-icon-size:14px" aria-hidden="true"></i>
-          Copy Markdown
-        </button>
-        <button class="on-btn" data-variant="ghost" data-size="sm" type="button" onclick={downloadJson}>
-          <i class="on-icon on-icon-download" style="--on-icon-size:14px" aria-hidden="true"></i>
-          Export JSON
-        </button>
-        <button class="on-btn" data-variant="primary" data-size="sm" type="button" onclick={() => window.print()}>
+        <button
+          class="on-btn"
+          data-variant="primary"
+          data-size="sm"
+          type="button"
+          style="height:34px;padding:0 14px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap"
+          onclick={() => window.print()}
+        >
           <i class="on-icon on-icon-printer" style="--on-icon-size:14px" aria-hidden="true"></i>
           Print / Save PDF
+        </button>
+      </div>
+    </div>
+
+    <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--on-border);display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">
+      <div class="on-row" style="align-items:center;gap:8px;flex-wrap:nowrap">
+        <div style="width:180px;flex:0 0 180px">
+          <select
+            class="on-select"
+            bind:value={resumeTemplate}
+            aria-label="Resume template"
+            style="height:34px;width:100%;font-family:inherit;font-size:12.5px;font-weight:500"
+          >
+            {#each RESUME_TEMPLATES as tmpl}
+              <option value={tmpl.value}>{tmpl.label}</option>
+            {/each}
+          </select>
+        </div>
+
+        <div
+          role="group"
+          aria-label="Experience format"
+          style="height:34px;padding:3px;border:1px solid var(--on-border);border-radius:var(--on-radius-md);background:var(--on-surface-muted);display:inline-flex;align-items:center;gap:2px"
+        >
+          <button
+            class="on-btn"
+            data-variant={experienceFormat === "bullets" ? "primary" : "ghost"}
+            data-size="sm"
+            type="button"
+            style="height:26px;padding:0 10px;font-size:12.5px;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;border-radius:calc(var(--on-radius-md) - 3px)"
+            onclick={() => setExperienceFormat("bullets")}
+          >
+            <i class="on-icon on-icon-list" style="--on-icon-size:13px" aria-hidden="true"></i>
+            Bullets
+          </button>
+          <button
+            class="on-btn"
+            data-variant={experienceFormat === "sentences" ? "primary" : "ghost"}
+            data-size="sm"
+            type="button"
+            style="height:26px;padding:0 10px;font-size:12.5px;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;border-radius:calc(var(--on-radius-md) - 3px)"
+            onclick={() => setExperienceFormat("sentences")}
+          >
+            <i class="on-icon on-icon-align-left" style="--on-icon-size:13px" aria-hidden="true"></i>
+            Sentences
+          </button>
+        </div>
+      </div>
+
+      <div class="on-row" style="align-items:center;gap:6px;flex-wrap:wrap">
+        <div style="width:155px;flex:0 0 155px">
+          <select
+            class="on-select"
+            bind:value={resumeFont}
+            aria-label="Resume font"
+            title="Resume font (Google Fonts)"
+            style="height:32px;width:100%;font-family:inherit;font-size:12.5px;font-weight:500"
+          >
+            {#each RESUME_FONTS as f}
+              <option value={f.value}>{f.label}</option>
+            {/each}
+          </select>
+        </div>
+        <span style="width:1px;height:18px;background:var(--on-border)" aria-hidden="true"></span>
+        {#if copyMsg}<span class="on-badge" style="font-size:11.5px;color:var(--on-accent);border-color:color-mix(in srgb,var(--on-accent) 35%,var(--on-border))">{copyMsg}</span>{/if}
+        <button
+          class="on-btn"
+          data-variant="ghost"
+          data-size="sm"
+          type="button"
+          style="height:32px;padding:0 10px;font-size:12.5px;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;color:var(--on-fg-muted)"
+          disabled={Boolean(aiBusyKey)}
+          onclick={resetToDefault}
+          title="Reset tailored resume back to your master profile"
+        >
+          <i class="on-icon on-icon-rotate-ccw" style="--on-icon-size:13px" aria-hidden="true"></i>
+          Reset
+        </button>
+        <span style="width:1px;height:18px;background:var(--on-border)" aria-hidden="true"></span>
+        <button
+          class="on-btn"
+          data-variant="ghost"
+          data-size="sm"
+          type="button"
+          style="height:32px;padding:0 10px;font-size:12.5px;display:inline-flex;align-items:center;gap:5px;white-space:nowrap"
+          onclick={copyMarkdown}
+          title="Copy Markdown"
+        >
+          <i class="on-icon on-icon-copy" style="--on-icon-size:13px" aria-hidden="true"></i>
+          Copy MD
+        </button>
+        <button
+          class="on-btn"
+          data-variant="ghost"
+          data-size="sm"
+          type="button"
+          style="height:32px;padding:0 10px;font-size:12.5px;display:inline-flex;align-items:center;gap:5px;white-space:nowrap"
+          onclick={downloadJson}
+          title="Export JSON"
+        >
+          <i class="on-icon on-icon-download" style="--on-icon-size:13px" aria-hidden="true"></i>
+          Export JSON
         </button>
       </div>
     </div>
@@ -481,42 +590,17 @@
     {/if}
   </div>
 
-  <article class="on-card resume-sheet" style="padding:28px 32px;width:100%">
+  <article
+    class="on-card resume-sheet"
+    data-template={resumeTemplate}
+    data-custom-font={activeFontEntry.family ? "true" : undefined}
+    style={`padding:28px 32px;width:100%${activeFontEntry.family ? `;--resume-font-family:${activeFontEntry.family}` : ""}`}
+  >
     <!-- Header -->
-    {#if editingSection === "header"}
-      <div class="on-stack no-print" style="gap:8px;padding-bottom:14px;margin-bottom:16px;border-bottom:1px solid var(--on-border)">
-        <div class="on-grid-2">
-          <input class="on-input" placeholder="Full Name" bind:value={draft.name} />
-          <input class="on-input" placeholder="Headline" bind:value={draft.headline} />
-          <input class="on-input" placeholder="Email" bind:value={draft.email} />
-          <input class="on-input" placeholder="Phone" bind:value={draft.phone} />
-          <input class="on-input" placeholder="Location" bind:value={draft.location} />
-          <input class="on-input" placeholder="Links (comma-separated)" bind:value={draft.linksText} />
-        </div>
-        <div class="on-row" style="justify-content:flex-end;gap:6px">
-          <button type="button" class="on-btn" data-variant="ghost" data-size="sm" onclick={cancelEdit}>Cancel</button>
-          <button
-            type="button"
-            class="on-btn"
-            data-variant="primary"
-            data-size="sm"
-            onclick={() =>
-              commitProfile({
-                name: draft.name,
-                headline: draft.headline,
-                email: draft.email,
-                phone: draft.phone,
-                location: draft.location,
-                links: String(draft.linksText || "").split(",").map((s) => s.trim()).filter(Boolean),
-              })}
-          >Save</button>
-        </div>
-      </div>
-    {:else}
-      <header
-        class="resume-editable"
+    <header
+        class="resume-editable resume-header"
         title="Double-click to edit header"
-        style="border-bottom:1px solid var(--on-border);padding-bottom:14px;margin-bottom:16px"
+        style="padding-bottom:8px;margin-bottom:16px"
         ondblclick={() =>
           startEdit("header", {
             name: activeProfile.name || "",
@@ -524,23 +608,99 @@
             email: activeProfile.email || "",
             phone: activeProfile.phone || "",
             location: activeProfile.location || "",
+            note: activeProfile.note || "",
             linksText: (activeProfile.links || []).join(", "),
           })}
       >
         <h1 style="margin:0;font-size:24px;letter-spacing:-0.01em">{activeProfile.name || "Your Name"}</h1>
         {#if activeProfile.headline}
-          <div style="font-size:14px;font-weight:500;color:var(--on-accent);margin-top:4px">{activeProfile.headline}</div>
+          <div class="resume-header-role" style="font-size:14px;font-weight:500;color:var(--on-accent);margin-top:4px">{activeProfile.headline}</div>
         {/if}
-        <div style="font-size:12.5px;color:var(--on-fg-muted);margin-top:6px">
-          {[activeProfile.email, activeProfile.phone, activeProfile.location, ...(activeProfile.links || [])].filter(Boolean).join("  ·  ")}
+        {#if activeProfile.note}
+          <div class="resume-header-note">{activeProfile.note}</div>
+        {/if}
+        <div class="resume-contact" style="font-size:12.5px;color:var(--on-fg-muted);margin-top:6px">
+          {#if activeProfile.email}
+            <a class="resume-contact-item resume-contact-link" href={`mailto:${activeProfile.email}`}>
+              <svg class="resume-contact-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg>
+              <span>{activeProfile.email}</span>
+            </a>
+          {/if}
+          {#if activeProfile.phone}
+            <a class="resume-contact-item resume-contact-link" href={`tel:${String(activeProfile.phone).replace(/[^\d+]/g, "")}`}>
+              <svg class="resume-contact-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+              <span>{activeProfile.phone}</span>
+            </a>
+          {/if}
+          {#if activeProfile.location}
+            <span class="resume-contact-item">
+              <svg class="resume-contact-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+              <span>{activeProfile.location}</span>
+            </span>
+          {/if}
+          {#each activeProfile.links || [] as lnk}
+            {#if lnk}
+              <a
+                class="resume-contact-item resume-contact-link"
+                href={/^https?:\/\//i.test(lnk) ? lnk : `https://${lnk}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {#if /^https?:\/\/|github|linkedin/i.test(lnk)}
+                  <svg class="resume-contact-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                {:else}
+                  <svg class="resume-contact-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
+                {/if}
+                <span>{lnk}</span>
+              </a>
+            {/if}
+          {/each}
         </div>
       </header>
+
+    {#if activeProfile.photo}
+      <div class="resume-photo-wrap">
+        <img class="resume-photo" src={activeProfile.photo} alt={activeProfile.name || "Profile photo"} />
+      </div>
     {/if}
+
+    <div class="resume-body">
+    <div class="resume-col-main">
 
     <!-- Summary -->
     {#if editingSection === "summary"}
-      <section style="margin-bottom:16px">
-        <h2 style="font-size:12px;text-transform:uppercase;letter-spacing:0.06em;color:var(--on-fg-muted);margin:0 0 6px">Summary</h2>
+      <section class="resume-section resume-section-summary" style="margin-bottom:16px">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
+          <h2 style="font-size:12px;text-transform:uppercase;letter-spacing:0.06em;color:var(--on-fg-muted);margin:0">Summary</h2>
+          <div class="on-row no-print" style="gap:4px">
+            <button
+              type="button"
+              class="on-btn resume-ai-btn"
+              data-variant="ghost"
+              data-size="sm"
+              title="Use Summary from Master Profile"
+              aria-label="Use Summary from Master Profile"
+              style="width:26px;height:26px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:var(--on-fg-muted)"
+              disabled={!profile?.summary || Boolean(aiBusyKey)}
+              onclick={() => { if (profile?.summary) draft = { ...draft, summary: profile.summary }; }}
+            >
+              <i class="on-icon on-icon-user" style="--on-icon-size:13px" aria-hidden="true"></i>
+            </button>
+            <button
+              type="button"
+              class="on-btn resume-ai-btn"
+              data-variant="ghost"
+              data-size="sm"
+              title={aiBusyKey === "summary" ? "Enhancing..." : "Enhance Summary with Mink"}
+              aria-label="Enhance Summary with Mink"
+              style="width:26px;height:26px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:var(--on-accent)"
+              disabled={Boolean(aiBusyKey)}
+              onclick={() => handleEnhance("summary", "summary", { summary: draft.summary, masterSummary: profile.summary })}
+            >
+              <i class="on-icon on-icon-sparkles" style="--on-icon-size:13px" aria-hidden="true"></i>
+            </button>
+          </div>
+        </div>
         <textarea class="on-textarea" rows="4" bind:value={draft.summary}></textarea>
         <div class="on-row" style="justify-content:space-between;gap:6px;margin-top:8px">
           <div>
@@ -558,7 +718,7 @@
       </section>
     {:else if activeProfile.summary}
       <section
-        class="resume-editable"
+        class="resume-editable resume-section resume-section-summary"
         title="Double-click to edit summary"
         style="margin-bottom:16px"
         ondblclick={() => startEdit("summary", { summary: activeProfile.summary || "" })}
@@ -598,76 +758,9 @@
       </section>
     {/if}
 
-    <!-- Skills -->
-    {#if editingSection === "skills"}
-      <section style="margin-bottom:16px">
-        <h2 style="font-size:12px;text-transform:uppercase;letter-spacing:0.06em;color:var(--on-fg-muted);margin:0 0 6px">Skills (comma-separated)</h2>
-        <textarea class="on-textarea" rows="3" bind:value={draft.skillsText}></textarea>
-        <div class="on-row" style="justify-content:flex-end;gap:6px;margin-top:8px">
-          <button type="button" class="on-btn" data-variant="ghost" data-size="sm" onclick={cancelEdit}>Cancel</button>
-          <button
-            type="button"
-            class="on-btn"
-            data-variant="primary"
-            data-size="sm"
-            onclick={() =>
-              commitProfile({
-                skills: Array.from(new Set(String(draft.skillsText || "").split(",").map((s) => s.trim()).filter(Boolean))),
-              })}
-          >Save</button>
-        </div>
-      </section>
-    {:else if activeProfile.skills?.length}
-      <section
-        class="resume-editable"
-        title="Double-click to edit skills"
-        style="margin-bottom:16px"
-        ondblclick={() => startEdit("skills", { skillsText: (activeProfile.skills || []).join(", ") })}
-      >
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
-          <h2 style="font-size:12px;text-transform:uppercase;letter-spacing:0.06em;color:var(--on-fg-muted);margin:0">Skills</h2>
-          <div class="on-row no-print" style="gap:4px">
-            <button
-              type="button"
-              class="on-btn resume-ai-btn"
-              data-variant="ghost"
-              data-size="sm"
-              title="Use Skills from Master Profile"
-              aria-label="Use Skills from Master Profile"
-              style="width:26px;height:26px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:var(--on-fg-muted)"
-              disabled={Boolean(aiBusyKey)}
-              onclick={(e) => { e.stopPropagation(); syncSectionFromProfile("skills"); }}
-            >
-              <i class="on-icon on-icon-user" style="--on-icon-size:13px" aria-hidden="true"></i>
-            </button>
-            <button
-              type="button"
-              class="on-btn resume-ai-btn"
-              data-variant="ghost"
-              data-size="sm"
-              title={aiBusyKey === "skills" ? "Enhancing..." : "Enhance Skills with Mink"}
-              aria-label="Enhance Skills with Mink"
-              style="width:26px;height:26px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:var(--on-accent)"
-              disabled={Boolean(aiBusyKey)}
-              onclick={(e) => { e.stopPropagation(); handleEnhance("skills", "skills", { skills: activeProfile.skills }); }}
-            >
-              <i class="on-icon on-icon-sparkles" style="--on-icon-size:13px" aria-hidden="true"></i>
-            </button>
-          </div>
-        </div>
-        <ul style="margin:0;padding-left:18px;font-size:13px;line-height:1.5">
-          {#each groupSkillsByCategory(activeProfile.skills) as grp}
-            <li style="margin-bottom:3px">
-              <strong>{grp.category}:</strong> {grp.items.join(", ")}
-            </li>
-          {/each}
-        </ul>
-      </section>
-    {/if}
-
     <!-- Experience -->
     {#if activeProfile.experience?.length}
-      <section style="margin-bottom:16px">
+      <section class="resume-section resume-section-experience" style="margin-bottom:16px">
         <h2 style="font-size:12px;text-transform:uppercase;letter-spacing:0.06em;color:var(--on-fg-muted);margin:0 0 10px">Experience</h2>
         <div class="on-stack">
           {#each activeProfile.experience as job}
@@ -679,6 +772,7 @@
                   <input class="on-input" placeholder="Period" bind:value={draft.period} />
                 </div>
                 <textarea class="on-textarea" rows="4" placeholder="Bullets (one per line)" bind:value={draft.bulletsText}></textarea>
+                <textarea class="on-textarea" rows="2" style="margin-top:8px" placeholder="Note (optional, shown below bullets without a bullet)" bind:value={draft.note}></textarea>
                 <div class="on-row" style="justify-content:flex-end;gap:6px;margin-top:8px">
                   <button type="button" class="on-btn" data-variant="ghost" data-size="sm" onclick={cancelEdit}>Cancel</button>
                   <button
@@ -696,6 +790,7 @@
                                 company: draft.company,
                                 period: draft.period,
                                 bullets: String(draft.bulletsText || "").split("\n").map((s) => s.trim()).filter(Boolean),
+                                note: String(draft.note || "").trim(),
                               }
                             : e
                         ),
@@ -713,6 +808,7 @@
                     company: job.company || "",
                     period: job.period || "",
                     bulletsText: (job.bullets || []).join("\n"),
+                    note: job.note || "",
                   })}
               >
                 <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap">
@@ -760,6 +856,9 @@
                     </ul>
                   {/if}
                 {/if}
+                {#if job.note?.trim()}
+                  <p class="resume-exp-note" style="margin:6px 0 0;font-size:13px;line-height:1.5;white-space:pre-line">{job.note.trim()}</p>
+                {/if}
               </div>
             {/if}
           {/each}
@@ -770,7 +869,7 @@
     <!-- Selected Projects -->
     {#if activeProfile.projects?.length}
       {#each Array.from(new Set(activeProfile.projects.map((pr) => pr.group || "Selected Projects"))) as grp}
-        <section style="margin-bottom:16px">
+        <section class="resume-section resume-section-projects" style="margin-bottom:16px">
           <h2 style="font-size:12px;text-transform:uppercase;letter-spacing:0.06em;color:var(--on-fg-muted);margin:0 0 8px">{grp}</h2>
           <ul style="margin:0;padding-left:18px;font-size:13px;line-height:1.5">
             {#each activeProfile.projects.filter((pr) => (pr.group || "Selected Projects") === grp) as proj}
@@ -860,7 +959,7 @@
 
     <!-- Education -->
     {#if activeProfile.education?.length}
-      <section style="margin-bottom:16px">
+      <section class="resume-section resume-section-education" style="margin-bottom:16px">
         <h2 style="font-size:12px;text-transform:uppercase;letter-spacing:0.06em;color:var(--on-fg-muted);margin:0 0 8px">Education</h2>
         <div class="on-stack" style="gap:6px">
           {#each activeProfile.education as ed}
@@ -893,7 +992,7 @@
               <div
                 class="resume-editable"
                 title="Double-click to edit education"
-                style="display:flex;justify-content:space-between;font-size:13px"
+                style="font-size:13px"
                 ondblclick={() =>
                   startEdit(`edu:${ed.id}`, {
                     degree: ed.degree || "",
@@ -901,8 +1000,13 @@
                     period: ed.period || "",
                   })}
               >
-                <span><strong>{ed.degree}</strong>{ed.school ? `, ${ed.school}` : ""}</span>
-                {#if ed.period}<span style="color:var(--on-fg-muted)">{ed.period}</span>{/if}
+                <div style="display:flex;justify-content:space-between;align-items:baseline;gap:14px">
+                  <strong style="min-width:0">{ed.degree}</strong>
+                  {#if ed.period}<span style="color:var(--on-fg-muted);white-space:nowrap;flex-shrink:0">{ed.period}</span>{/if}
+                </div>
+                {#if ed.school}
+                  <div style="color:var(--on-fg-muted);margin-top:2px;line-height:1.4">{ed.school}</div>
+                {/if}
               </div>
             {/if}
           {/each}
@@ -910,9 +1014,84 @@
       </section>
     {/if}
 
+    </div>
+    <aside class="resume-col-side">
+    {#if activeProfile.photo}
+      <div class="resume-side-photo-wrap">
+        <img class="resume-photo" src={activeProfile.photo} alt={activeProfile.name || "Profile photo"} />
+      </div>
+    {/if}
+
+    <!-- Skills -->
+    {#if editingSection === "skills"}
+      <section class="resume-section resume-section-skills" style="margin-bottom:16px">
+        <h2 style="font-size:12px;text-transform:uppercase;letter-spacing:0.06em;color:var(--on-fg-muted);margin:0 0 6px">Skills (comma-separated)</h2>
+        <textarea class="on-textarea" rows="3" bind:value={draft.skillsText}></textarea>
+        <div class="on-row" style="justify-content:flex-end;gap:6px;margin-top:8px">
+          <button type="button" class="on-btn" data-variant="ghost" data-size="sm" onclick={cancelEdit}>Cancel</button>
+          <button
+            type="button"
+            class="on-btn"
+            data-variant="primary"
+            data-size="sm"
+            onclick={() =>
+              commitProfile({
+                skills: Array.from(new Set(String(draft.skillsText || "").split(",").map((s) => s.trim()).filter(Boolean))),
+              })}
+          >Save</button>
+        </div>
+      </section>
+    {:else if activeProfile.skills?.length}
+      <section
+        class="resume-editable resume-section resume-section-skills"
+        title="Double-click to edit skills"
+        style="margin-bottom:16px"
+        ondblclick={() => startEdit("skills", { skillsText: (activeProfile.skills || []).join(", ") })}
+      >
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px">
+          <h2 style="font-size:12px;text-transform:uppercase;letter-spacing:0.06em;color:var(--on-fg-muted);margin:0">Skills</h2>
+          <div class="on-row no-print" style="gap:4px">
+            <button
+              type="button"
+              class="on-btn resume-ai-btn"
+              data-variant="ghost"
+              data-size="sm"
+              title="Use Skills from Master Profile"
+              aria-label="Use Skills from Master Profile"
+              style="width:26px;height:26px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:var(--on-fg-muted)"
+              disabled={Boolean(aiBusyKey)}
+              onclick={(e) => { e.stopPropagation(); syncSectionFromProfile("skills"); }}
+            >
+              <i class="on-icon on-icon-user" style="--on-icon-size:13px" aria-hidden="true"></i>
+            </button>
+            <button
+              type="button"
+              class="on-btn resume-ai-btn"
+              data-variant="ghost"
+              data-size="sm"
+              title={aiBusyKey === "skills" ? "Enhancing..." : "Enhance Skills with Mink"}
+              aria-label="Enhance Skills with Mink"
+              style="width:26px;height:26px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:var(--on-accent)"
+              disabled={Boolean(aiBusyKey)}
+              onclick={(e) => { e.stopPropagation(); handleEnhance("skills", "skills", { skills: activeProfile.skills }); }}
+            >
+              <i class="on-icon on-icon-sparkles" style="--on-icon-size:13px" aria-hidden="true"></i>
+            </button>
+          </div>
+        </div>
+        <ul style="margin:0;padding-left:18px;font-size:13px;line-height:1.5">
+          {#each groupSkillsByCategory(activeProfile.skills) as grp}
+            <li style="margin-bottom:3px">
+              <strong>{grp.category}:</strong> {grp.items.join(", ")}
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
+
     <!-- Certifications -->
     {#if editingSection === "certifications"}
-      <section style="margin-bottom:16px">
+      <section class="resume-section resume-section-certifications" style="margin-bottom:16px">
         <h2 style="font-size:12px;text-transform:uppercase;letter-spacing:0.06em;color:var(--on-fg-muted);margin:0 0 6px">Certifications (one per line)</h2>
         <textarea class="on-textarea" rows="3" bind:value={draft.certsText}></textarea>
         <div class="on-row" style="justify-content:flex-end;gap:6px;margin-top:8px">
@@ -931,7 +1110,7 @@
       </section>
     {:else if activeProfile.certifications?.length}
       <section
-        class="resume-editable"
+        class="resume-editable resume-section resume-section-certifications"
         title="Double-click to edit certifications"
         style="margin-bottom:16px"
         ondblclick={() => startEdit("certifications", { certsText: (activeProfile.certifications || []).join("\n") })}
@@ -943,7 +1122,7 @@
 
     <!-- Languages -->
     {#if editingSection === "languages"}
-      <section>
+      <section class="resume-section resume-section-languages">
         <h2 style="font-size:12px;text-transform:uppercase;letter-spacing:0.06em;color:var(--on-fg-muted);margin:0 0 6px">Languages (comma-separated)</h2>
         <input class="on-input" bind:value={draft.langsText} />
         <div class="on-row" style="justify-content:flex-end;gap:6px;margin-top:8px">
@@ -962,7 +1141,7 @@
       </section>
     {:else if activeProfile.languages?.length}
       <section
-        class="resume-editable"
+        class="resume-editable resume-section resume-section-languages"
         title="Double-click to edit languages"
         ondblclick={() => startEdit("languages", { langsText: (activeProfile.languages || []).join(", ") })}
       >
@@ -970,10 +1149,12 @@
         <div style="font-size:13px;line-height:1.5">{activeProfile.languages.join("  ·  ")}</div>
       </section>
     {/if}
+    </aside>
+    </div>
   </article>
 </div>
 
-{#if aiStatus}
+{#if aiStatus && editingSection !== "header"}
   <div class="mink-pill-float no-print" role="status" aria-live="polite">
     <div class="mink-pill-row">
       <span class="mink-pulse" class:is-error={aiStatus.error}></span>
@@ -1017,6 +1198,126 @@
 {/if}
 
 <dialog
+  bind:this={headerDialogEl}
+  class="on-dialog no-print"
+  style="width:min(600px,92vw);max-width:92vw;padding:20px 24px 18px;box-sizing:border-box;overflow-x:hidden;outline:none"
+  aria-labelledby="edit-header-title"
+  onclick={(e) => e.target === headerDialogEl && cancelEdit()}
+>
+  <form
+    onsubmit={(e) => {
+      e.preventDefault();
+      commitProfile({
+        name: draft.name,
+        headline: draft.headline,
+        email: draft.email,
+        phone: draft.phone,
+        location: draft.location,
+        note: draft.note,
+        links: String(draft.linksText || "").split(",").map((s) => s.trim()).filter(Boolean),
+      });
+    }}
+    style="display:flex;flex-direction:column;gap:14px;width:100%;box-sizing:border-box"
+  >
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--on-border)">
+      <h3 id="edit-header-title" class="on-card-title" style="margin:0;font-size:16px">Edit Header</h3>
+      <button type="button" class="on-btn" data-variant="ghost" data-size="sm" aria-label="Close" onclick={cancelEdit}>
+        <i class="on-icon on-icon-x" style="--on-icon-size:15px" aria-hidden="true"></i>
+      </button>
+    </div>
+
+    <div class="on-grid-2" style="gap:12px">
+      <div class="on-field" style="grid-column:1 / -1">
+        <label class="on-label" for="hdr-name">Full Name</label>
+        <input id="hdr-name" class="on-input" placeholder="Full Name" bind:value={draft.name} />
+      </div>
+      <div class="on-field" style="grid-column:1 / -1">
+        <label class="on-label" for="hdr-headline">Headline</label>
+        <div style="display:flex;align-items:center;gap:6px">
+          <input id="hdr-headline" class="on-input" style="flex:1;min-width:0" placeholder="Headline" bind:value={draft.headline} />
+          <button
+            type="button"
+            class="on-btn"
+            data-variant="outline"
+            data-size="sm"
+            style="height:36px;padding:0 12px;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;color:var(--on-accent)"
+            title={aiBusyKey === "headline" ? "Enhancing..." : "Generate Headline with Mink"}
+            aria-label="Generate Headline with Mink"
+            disabled={Boolean(aiBusyKey)}
+            onclick={() => handleEnhance("headline", "headline", { headline: draft.headline })}
+          >
+            <i class="on-icon on-icon-sparkles" style="--on-icon-size:14px" aria-hidden="true"></i>
+            <span>{aiBusyKey === "headline" ? "..." : "AI"}</span>
+          </button>
+          <button
+            type="button"
+            class="on-btn"
+            data-variant="outline"
+            data-size="sm"
+            style="height:36px;padding:0 12px;display:inline-flex;align-items:center;gap:5px;white-space:nowrap"
+            title={profile?.headline ? `Use Master Profile headline: ${profile.headline}` : "No headline in Master Profile"}
+            disabled={!profile?.headline?.trim() || Boolean(aiBusyKey)}
+            onclick={() => { if (profile?.headline) draft = { ...draft, headline: profile.headline }; }}
+          >
+            <i class="on-icon on-icon-user" style="--on-icon-size:14px" aria-hidden="true"></i>
+            <span>Profile</span>
+          </button>
+        </div>
+      </div>
+      <div class="on-field">
+        <label class="on-label" for="hdr-email">Email</label>
+        <input id="hdr-email" class="on-input" placeholder="Email" bind:value={draft.email} />
+      </div>
+      <div class="on-field">
+        <label class="on-label" for="hdr-phone">Phone</label>
+        <input id="hdr-phone" class="on-input" placeholder="Phone" bind:value={draft.phone} />
+      </div>
+      <div class="on-field">
+        <label class="on-label" for="hdr-location">Location</label>
+        <input id="hdr-location" class="on-input" placeholder="Location" bind:value={draft.location} />
+      </div>
+      <div class="on-field">
+        <label class="on-label" for="hdr-links">Links <span style="font-weight:400;color:var(--on-fg-muted)">(comma-separated)</span></label>
+        <input id="hdr-links" class="on-input" placeholder="github.com/you, linkedin.com/in/you" bind:value={draft.linksText} />
+      </div>
+      <div class="on-field" style="grid-column:1 / -1">
+        <label class="on-label" for="hdr-note">Note <span style="font-weight:400;color:var(--on-fg-muted)">(optional — shown in resume header)</span></label>
+        <input id="hdr-note" class="on-input" placeholder="e.g. Open to remote / relocation" bind:value={draft.note} />
+      </div>
+    </div>
+
+    {#if aiStatus && editingSection === "header"}
+      <div class="mink-pill-row" role="status" aria-live="polite" style="padding:8px 12px;border:1px solid var(--on-border);border-radius:10px;background:var(--on-surface-muted,var(--on-surface))">
+        <span class="mink-pulse" class:is-error={aiStatus.error}></span>
+        <i class="on-icon on-icon-sparkles" style="--on-icon-size:14px;color:var(--on-accent)" aria-hidden="true"></i>
+        <span style="font-size:12.5px;font-weight:500;color:{aiStatus.error ? 'var(--on-danger)' : 'var(--on-fg)'}">
+          {aiStatus.stage === "generating" && !aiStatus.preview
+            ? `Mink S (0.5B) · Thinking... (${aiElapsed}s)`
+            : aiStatus.label}
+        </span>
+        {#if aiBusyKey}
+          <button
+            type="button"
+            class="on-btn"
+            data-variant="ghost"
+            data-size="sm"
+            style="margin-left:auto;height:24px;padding:0 10px;font-size:11.5px;border-radius:999px;border:1px solid var(--on-border)"
+            onclick={cancelEnhance}
+          >
+            Cancel
+          </button>
+        {/if}
+      </div>
+    {/if}
+
+    <div class="on-row" style="justify-content:flex-end;gap:8px;padding-top:10px;border-top:1px solid var(--on-border)">
+      <button type="button" class="on-btn" data-variant="ghost" data-size="sm" onclick={cancelEdit}>Cancel</button>
+      <button type="submit" class="on-btn" data-variant="primary" data-size="sm">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog
   bind:this={rerenderDialogEl}
   class="on-dialog no-print"
   style="width:min(540px,92vw);max-width:92vw;padding:20px 24px 18px;box-sizing:border-box;overflow-x:hidden;outline:none"
@@ -1048,14 +1349,15 @@
     </div>
     <div class="on-field" style="display:flex;flex-direction:column;gap:8px;padding:4px 0">
       <label class="on-label" for="rerender-custom-prompt" style="margin:0">Custom Mink prompt (optional)</label>
-      <input
+      <textarea
         id="rerender-custom-prompt"
         bind:this={rerenderInputEl}
-        class="on-input"
-        style="height:40px;padding:0 12px"
+        class="on-textarea"
+        rows="3"
+        style="min-height:76px;padding:10px 12px;resize:vertical"
         bind:value={customInstruction}
         placeholder="e.g. emphasize Ruby on Rails, distributed systems, leadership..."
-      />
+      ></textarea>
       <p class="on-card-desc" style="margin:2px 0 0;font-size:12px">Leave blank to re-render using the active job description.</p>
       <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">
         {#each MINK_FLAVORS as fl}
@@ -1086,6 +1388,35 @@
           <span>Complete rewrite (ignore current text)</span>
         </label>
       </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;padding-top:10px;border-top:1px solid var(--on-border)">
+        <span style="font-size:12.5px;color:var(--on-fg-muted)">Minimum sentences</span>
+        <div style="display:flex;align-items:center;gap:6px">
+          {#each [{ v: 0, label: "Auto" }, { v: 2, label: "2+" }, { v: 3, label: "3+" }, { v: 4, label: "4+" }] as opt}
+            <button
+              type="button"
+              class="on-btn"
+              data-variant={minSentences === opt.v ? "primary" : "ghost"}
+              style="height:26px;padding:0 10px;font-size:12px;border-radius:999px"
+              onclick={() => (minSentences = opt.v)}
+            >
+              {opt.label}
+            </button>
+          {/each}
+          <input
+            type="number"
+            min="1"
+            max="10"
+            class="on-input"
+            style="width:68px;height:26px;padding:0 8px;font-size:12px;text-align:center"
+            placeholder="Custom"
+            value={minSentences > 0 ? minSentences : ""}
+            oninput={(e) => {
+              const n = parseInt(e.currentTarget.value, 10);
+              minSentences = Number.isFinite(n) && n >= 1 ? Math.min(10, n) : 0;
+            }}
+          />
+        </div>
+      </div>
     </div>
     <div style="display:flex;justify-content:flex-end;align-items:center;gap:12px;padding-top:14px;border-top:1px solid var(--on-border)">
       <button type="button" class="on-btn" data-variant="ghost" style="min-width:88px" onclick={closeRerenderModal}>
@@ -1104,6 +1435,61 @@
     cursor: text;
     border-radius: 6px;
     transition: outline-color 120ms ease;
+  }
+  .resume-sheet[data-custom-font="true"],
+  .resume-sheet[data-custom-font="true"] h1,
+  .resume-sheet[data-custom-font="true"] h2,
+  .resume-sheet[data-custom-font="true"] p,
+  .resume-sheet[data-custom-font="true"] li,
+  .resume-sheet[data-custom-font="true"] span,
+  .resume-sheet[data-custom-font="true"] div,
+  .resume-sheet[data-custom-font="true"] a {
+    font-family: var(--resume-font-family) !important;
+  }
+
+  .resume-sheet .resume-header {
+    border-radius: 0;
+  }
+  .resume-contact {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 14px;
+  }
+  .resume-contact-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .resume-contact-link {
+    color: inherit;
+    text-decoration: none;
+  }
+  .resume-contact-link:hover {
+    text-decoration: underline;
+    color: var(--on-accent);
+  }
+  .resume-header-note {
+    font-size: 12px;
+    font-style: italic;
+    color: var(--on-fg-muted);
+    margin-top: 4px;
+  }
+  .resume-photo-wrap,
+  .resume-side-photo-wrap {
+    display: none;
+  }
+  .resume-photo {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center top;
+  }
+  .resume-contact-icon {
+    opacity: 0.72;
+    flex-shrink: 0;
   }
   .resume-editable:hover {
     outline: 1px dashed var(--on-border);
@@ -1163,6 +1549,993 @@
   @media print {
     .resume-editable:hover {
       outline: none;
+    }
+    .resume-sheet {
+      padding: 0 !important;
+    }
+  }
+
+  /* ===== Resume template layouts ===== */
+  .resume-body {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  /* Single-column templates flatten both wrappers and preserve natural section order */
+  .resume-col-main,
+  .resume-col-side {
+    display: contents;
+  }
+  .resume-section-summary { order: 1; }
+  .resume-section-skills { order: 2; }
+  .resume-section-experience { order: 3; }
+  .resume-section-projects { order: 4; }
+  .resume-section-education { order: 5; }
+  .resume-section-certifications { order: 6; }
+  .resume-section-languages { order: 7; }
+
+  /* --- Modern (2-Col): independent left sidebar + right main column --- */
+  .resume-sheet[data-template="modern"] .resume-body {
+    display: grid;
+    grid-template-columns: 260px 1fr;
+    gap: 28px;
+    align-items: start;
+  }
+  .resume-sheet[data-template="modern"] .resume-col-side {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+    padding-right: 20px;
+    border-right: 1px solid var(--on-border);
+  }
+  .resume-sheet[data-template="modern"] .resume-col-main {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+  }
+  .resume-sheet[data-template="modern"] .resume-section {
+    order: 0;
+    margin-bottom: 0 !important;
+  }
+  .resume-sheet[data-template="modern"] .resume-section h2 {
+    font-size: 11px;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--on-fg-muted);
+    border-bottom: 1px solid var(--on-border);
+    padding-bottom: 4px;
+    margin-bottom: 8px;
+  }
+  .resume-sheet[data-template="modern"] .resume-section-skills ul {
+    font-size: 12px;
+    line-height: 1.5;
+    padding-left: 16px;
+    margin: 0;
+  }
+  .resume-sheet[data-template="modern"] .resume-section-skills li {
+    margin-bottom: 6px;
+  }
+  .resume-sheet[data-template="modern"] .resume-section-languages div,
+  .resume-sheet[data-template="modern"] .resume-section-certifications div {
+    font-size: 12px;
+    line-height: 1.55;
+  }
+
+  /* --- Classic: traditional single column, serif accents --- */
+  .resume-sheet[data-template="classic"] .resume-header h1 {
+    font-size: 27px;
+    letter-spacing: -0.02em;
+    border-bottom: 2px solid var(--on-fg);
+    padding-bottom: 6px;
+    display: inline-block;
+  }
+  .resume-sheet .resume-section h2 {
+    flex: 1;
+    width: 100%;
+  }
+  .resume-sheet .resume-section > div > h2 {
+    margin-bottom: 0 !important;
+  }
+  .resume-sheet[data-template="classic"] .resume-section h2 {
+    font-size: 11.5px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--on-fg);
+    border-bottom: 1px solid var(--on-border);
+    padding-bottom: 4px;
+    margin-bottom: 10px;
+  }
+  .resume-sheet[data-template="classic"] .resume-section ul {
+    margin: 6px 0 0 18px;
+    padding: 0;
+  }
+  .resume-sheet[data-template="classic"] .resume-section li {
+    margin-bottom: 4px;
+    line-height: 1.5;
+  }
+
+  /* --- Compact: tight single column, minimal whitespace --- */
+  .resume-sheet[data-template="compact"] {
+    padding: 12px 18px !important;
+  }
+  .resume-sheet[data-template="compact"] .resume-body {
+    gap: 10px;
+  }
+  .resume-sheet[data-template="compact"] .resume-header {
+    padding-bottom: 8px !important;
+    margin-bottom: 10px !important;
+    border-bottom: 1px solid var(--on-border);
+    border-radius: 0;
+  }
+  .resume-sheet[data-template="compact"] .resume-header h1 {
+    font-size: 20px;
+    margin: 0;
+  }
+  .resume-sheet[data-template="compact"] .resume-header div {
+    font-size: 11px;
+    margin-top: 3px;
+  }
+  .resume-sheet[data-template="compact"] .resume-section {
+    margin-bottom: 6px !important;
+  }
+  .resume-sheet[data-template="compact"] .resume-section h2 {
+    font-size: 10.5px !important;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--on-fg-muted);
+    margin: 0 0 6px !important;
+    padding-bottom: 0 !important;
+    border-bottom: none !important;
+  }
+  .resume-sheet[data-template="compact"] .resume-section p,
+  .resume-sheet[data-template="compact"] .resume-section ul,
+  .resume-sheet[data-template="compact"] .resume-section div[style*="line-height:1.5"] {
+    font-size: 12px !important;
+    line-height: 1.4 !important;
+    margin: 4px 0 0 !important;
+  }
+  .resume-sheet[data-template="compact"] .resume-section li {
+    margin-bottom: 2px !important;
+    font-size: 12px !important;
+  }
+  .resume-sheet[data-template="compact"] .resume-editable {
+    border-radius: 4px;
+  }
+
+  /* --- Executive: centered serif header, double-rule dividers --- */
+  .resume-sheet[data-template="executive"] {
+    font-family: Georgia, "Times New Roman", serif;
+  }
+  .resume-sheet[data-template="executive"] .resume-header {
+    text-align: center;
+    padding-bottom: 14px !important;
+    margin-bottom: 16px !important;
+    border-bottom: 3px double var(--on-fg);
+  }
+  .resume-sheet[data-template="executive"] .resume-header h1 {
+    font-size: 28px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .resume-sheet[data-template="executive"] .resume-header div {
+    justify-content: center;
+  }
+  .resume-sheet[data-template="executive"] .resume-section h2 {
+    font-family: Georgia, "Times New Roman", serif;
+    font-size: 12px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    text-align: center;
+    color: var(--on-fg);
+    border-top: 1px solid var(--on-border);
+    border-bottom: 1px solid var(--on-border);
+    padding: 4px 0;
+    margin-bottom: 10px;
+  }
+
+  /* --- Minimal: airy Swiss typography, no heavy rules --- */
+  .resume-sheet[data-template="minimal"] .resume-body {
+    gap: 24px;
+  }
+  .resume-sheet[data-template="minimal"] .resume-header {
+    border-bottom: none !important;
+    padding-bottom: 4px !important;
+  }
+  .resume-sheet[data-template="minimal"] .resume-header h1 {
+    font-size: 26px;
+    font-weight: 500;
+    letter-spacing: -0.025em;
+  }
+  .resume-sheet[data-template="minimal"] .resume-section h2 {
+    font-size: 10.5px;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--on-fg-muted);
+    border-bottom: none !important;
+    padding-bottom: 0 !important;
+    margin-bottom: 8px;
+  }
+
+  /* --- Accent Bar: bold left accent stripe on header & headings --- */
+  .resume-sheet[data-template="accent"] .resume-header {
+    border-left: 4px solid var(--on-accent);
+    padding: 4px 0 4px 16px !important;
+    border-bottom: none !important;
+    margin-bottom: 16px !important;
+  }
+  .resume-sheet[data-template="accent"] .resume-header h1 {
+    font-size: 26px;
+    color: var(--on-fg);
+  }
+  .resume-sheet[data-template="accent"] .resume-section h2 {
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--on-accent);
+    border-left: 3px solid var(--on-accent);
+    border-bottom: none !important;
+    padding: 2px 0 2px 10px;
+    margin-bottom: 10px;
+  }
+
+  /* --- Split (Right Bar): main content left, tinted sidebar right --- */
+  .resume-sheet[data-template="sidebar-right"] .resume-body {
+    display: grid;
+    grid-template-columns: 1fr 250px;
+    gap: 28px;
+    align-items: start;
+  }
+  .resume-sheet[data-template="sidebar-right"] .resume-header {
+    border-bottom: 2px solid var(--on-accent);
+    padding-bottom: 12px !important;
+  }
+  .resume-sheet[data-template="sidebar-right"] .resume-col-main {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+  }
+  .resume-sheet[data-template="sidebar-right"] .resume-col-side {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+    background: var(--on-surface-muted);
+    padding: 14px 16px;
+    border-radius: 8px;
+  }
+  .resume-sheet[data-template="sidebar-right"] .resume-section {
+    order: 0;
+    margin-bottom: 0 !important;
+  }
+  .resume-sheet[data-template="sidebar-right"] .resume-col-side h2 {
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--on-accent);
+    border-bottom: 1px solid var(--on-border);
+    padding-bottom: 4px;
+    margin-bottom: 8px;
+  }
+  .resume-sheet[data-template="sidebar-right"] .resume-section-skills ul {
+    font-size: 12px;
+    line-height: 1.5;
+    padding-left: 16px;
+    margin: 0;
+  }
+
+  /* --- Technical: monospace heading accents & crisp geometric rules --- */
+  .resume-sheet[data-template="technical"] .resume-header {
+    border-bottom: 2px solid var(--on-fg);
+    padding-bottom: 10px !important;
+    margin-bottom: 14px !important;
+  }
+  .resume-sheet[data-template="technical"] .resume-header h1 {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 23px;
+    letter-spacing: -0.02em;
+  }
+  .resume-sheet[data-template="technical"] .resume-section h2 {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 11.5px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--on-accent);
+    border-bottom: 1px dashed var(--on-border);
+    padding-bottom: 4px;
+    margin-bottom: 10px;
+  }
+  .resume-sheet[data-template="technical"] .resume-section h2::before {
+    content: "// ";
+    opacity: 0.6;
+  }
+  /* --- Editorial (2-Col): airy wide-tracked uppercase header + crisp vertical rule --- */
+  .resume-sheet[data-template="editorial"] .resume-header {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      "name contact"
+      "role contact"
+      "note contact";
+    column-gap: 40px;
+    row-gap: 6px;
+    align-items: start;
+    border-bottom: 1px solid var(--on-border);
+    padding-bottom: 20px !important;
+    margin-bottom: 22px !important;
+  }
+  .resume-sheet[data-template="editorial"] .resume-header h1 {
+    grid-area: name;
+    font-size: 28px;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    line-height: 1;
+    margin: 0 !important;
+    padding-top: 0;
+    align-self: start;
+  }
+  .resume-sheet[data-template="editorial"] .resume-header-role {
+    grid-area: role;
+    font-size: 11px !important;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--on-fg-muted) !important;
+    font-weight: 500 !important;
+    margin-top: 2px !important;
+  }
+  .resume-sheet[data-template="editorial"] .resume-header-note {
+    grid-area: note;
+    font-size: 11.5px;
+    margin-top: 2px;
+  }
+  .resume-sheet[data-template="editorial"] .resume-header > div.resume-contact {
+    grid-area: contact;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    align-self: start;
+    gap: 8px;
+    text-align: right;
+    font-size: 12px !important;
+    line-height: 1.2;
+    margin-top: 0 !important;
+    padding-top: 0;
+    padding-left: 24px;
+  }
+  .resume-sheet[data-template="editorial"] .resume-contact-item {
+    flex-direction: row-reverse;
+    gap: 9px;
+  }
+  .resume-sheet[data-template="editorial"] .resume-contact-icon {
+    color: var(--on-fg);
+    opacity: 0.78;
+    width: 13px;
+    height: 13px;
+  }
+  .resume-sheet[data-template="editorial"] .resume-body {
+    display: grid;
+    grid-template-columns: 230px 1fr;
+    gap: 28px;
+    align-items: start;
+  }
+  .resume-sheet[data-template="editorial"] .resume-col-side {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+    padding-right: 20px;
+    border-right: 1px solid var(--on-border);
+  }
+  .resume-sheet[data-template="editorial"] .resume-col-main {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+  }
+  .resume-sheet[data-template="editorial"] .resume-section {
+    order: 0;
+    margin-bottom: 0 !important;
+  }
+  .resume-sheet[data-template="editorial"] .resume-section h2 {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--on-fg-muted);
+    border-bottom: none !important;
+    padding-bottom: 0 !important;
+    margin-bottom: 8px;
+  }
+  .resume-sheet[data-template="editorial"] .resume-section-summary {
+    padding-bottom: 16px;
+    border-bottom: 1px solid var(--on-border);
+    border-radius: 0;
+  }
+  .resume-sheet[data-template="editorial"] .resume-section-skills ul {
+    font-size: 12px;
+    line-height: 1.5;
+    padding-left: 0 !important;
+    list-style: none;
+    margin: 0;
+  }
+  .resume-sheet[data-template="editorial"] .resume-section-skills li {
+    margin-bottom: 10px !important;
+    color: var(--on-fg-muted);
+  }
+  .resume-sheet[data-template="editorial"] .resume-section-skills li strong {
+    display: block;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--on-fg);
+    margin-bottom: 2px;
+  }
+
+  /* --- Crimson Bold: bold #CE132B header band & tinted section headings --- */
+  .resume-sheet[data-template="crimson"] .resume-header {
+    background: color-mix(in srgb, #ce132b 10%, transparent);
+    border-left: 5px solid #ce132b;
+    padding: 16px 20px !important;
+    margin-bottom: 18px !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .resume-sheet[data-template="crimson"] .resume-header h1 {
+    font-size: 32px;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: #ce132b;
+    margin: 0;
+  }
+  .resume-sheet[data-template="crimson"] .resume-header > div:first-of-type {
+    color: var(--on-fg) !important;
+    font-weight: 600 !important;
+    margin-top: 4px !important;
+  }
+  .resume-sheet[data-template="crimson"] .resume-section h2 {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: #ce132b;
+    background: color-mix(in srgb, #ce132b 9%, transparent);
+    border-left: 3px solid #ce132b;
+    border-bottom: none !important;
+    padding: 4px 10px;
+    margin-bottom: 10px;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* --- Slate Sidebar: dark charcoal #2d3138 left sidebar with photo + header + skills --- */
+  .resume-sheet[data-template="slate"] {
+    padding: 0 !important;
+    overflow: hidden;
+    display: grid;
+    grid-template-columns: 265px 1fr;
+    grid-template-rows: auto auto 1fr;
+    align-items: stretch;
+  }
+  .resume-sheet[data-template="slate"]:not(:has(.resume-photo-wrap)) {
+    grid-template-rows: auto 1fr;
+  }
+  .resume-sheet[data-template="slate"]:not(:has(.resume-photo-wrap)) .resume-header {
+    grid-row: 1;
+  }
+  .resume-sheet[data-template="slate"]:not(:has(.resume-photo-wrap)) .resume-col-side {
+    grid-row: 2;
+  }
+  .resume-sheet[data-template="slate"]:not(:has(.resume-photo-wrap)) .resume-col-main {
+    grid-row: 1 / span 2;
+  }
+  .resume-sheet[data-template="slate"] .resume-photo-wrap {
+    display: block;
+    grid-column: 1;
+    grid-row: 1;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    background: #1f2228;
+    overflow: hidden;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .resume-sheet[data-template="slate"] .resume-header {
+    grid-column: 1;
+    grid-row: 2;
+    background: #2d3138;
+    color: #ffffff;
+    padding: 24px 22px 18px !important;
+    margin-bottom: 0 !important;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .resume-sheet[data-template="slate"] .resume-header h1 {
+    color: #ffffff;
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 1.15;
+    margin: 0;
+  }
+  .resume-sheet[data-template="slate"] .resume-header-role {
+    color: rgba(255, 255, 255, 0.78) !important;
+    font-size: 12px !important;
+    margin-top: 6px !important;
+  }
+  .resume-sheet[data-template="slate"] .resume-header-note {
+    color: rgba(255, 255, 255, 0.62);
+    font-size: 11px;
+    margin-top: 6px;
+  }
+  .resume-sheet[data-template="slate"] .resume-contact {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 7px;
+    margin-top: 16px !important;
+    color: rgba(255, 255, 255, 0.85) !important;
+    font-size: 11.5px !important;
+  }
+  .resume-sheet[data-template="slate"] .resume-contact-icon {
+    color: #ffffff;
+    opacity: 0.82;
+  }
+  .resume-sheet[data-template="slate"] .resume-body {
+    display: contents;
+  }
+  .resume-sheet[data-template="slate"] .resume-col-side {
+    grid-column: 1;
+    grid-row: 3;
+    background: #2d3138;
+    color: rgba(255, 255, 255, 0.88);
+    padding: 18px 22px 28px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    min-width: 0;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .resume-sheet[data-template="slate"] .resume-col-side .resume-section {
+    order: 0;
+    margin-bottom: 0 !important;
+  }
+  .resume-sheet[data-template="slate"] .resume-col-side h2 {
+    color: #ffffff !important;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: none;
+    border-bottom: 2px solid rgba(255, 255, 255, 0.45);
+    padding-bottom: 5px;
+    margin-bottom: 10px;
+  }
+  .resume-sheet[data-template="slate"] .resume-col-side .resume-section-skills ul {
+    font-size: 11.5px;
+    line-height: 1.5;
+    padding-left: 0 !important;
+    list-style: none;
+    margin: 0;
+  }
+  .resume-sheet[data-template="slate"] .resume-col-side .resume-section-skills li {
+    margin-bottom: 9px !important;
+    color: rgba(255, 255, 255, 0.8);
+  }
+  .resume-sheet[data-template="slate"] .resume-col-side .resume-section-skills li strong {
+    display: block;
+    color: #ffffff;
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    margin-bottom: 2px;
+  }
+  .resume-sheet[data-template="slate"] .resume-col-main {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+    padding: 28px 30px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    min-width: 0;
+  }
+  .resume-sheet[data-template="slate"] .resume-col-main .resume-section {
+    order: 0;
+    margin-bottom: 0 !important;
+  }
+  .resume-sheet[data-template="slate"] .resume-col-main h2 {
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    text-transform: none;
+    color: #2d3138;
+    border-bottom: 2px solid #2d3138;
+    padding-bottom: 4px;
+    margin-bottom: 10px;
+  }
+
+  /* --- Atelier: left-column Photo + Name + Contact + Skills, right-column main content, dark footer bar --- */
+  .resume-sheet[data-template="atelier"] {
+    padding: 0 !important;
+    border-bottom: 10px solid #3a3a3a;
+    display: grid;
+    grid-template-columns: 260px 1fr;
+    grid-template-rows: auto auto 1fr;
+    align-items: start;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  .resume-sheet[data-template="atelier"]:not(:has(.resume-photo-wrap)) {
+    grid-template-rows: auto 1fr;
+  }
+  .resume-sheet[data-template="atelier"]:not(:has(.resume-photo-wrap)) .resume-header {
+    grid-row: 1;
+    padding-top: 28px !important;
+  }
+  .resume-sheet[data-template="atelier"]:not(:has(.resume-photo-wrap)) .resume-col-side {
+    grid-row: 2;
+  }
+  .resume-sheet[data-template="atelier"]:not(:has(.resume-photo-wrap)) .resume-col-main {
+    grid-row: 1 / span 2;
+  }
+  .resume-sheet[data-template="atelier"] .resume-photo-wrap {
+    display: block;
+    grid-column: 1;
+    grid-row: 1;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    background: var(--on-surface-muted);
+    overflow: hidden;
+    padding: 24px 24px 0;
+  }
+  .resume-sheet[data-template="atelier"] .resume-photo-wrap .resume-photo {
+    border-radius: 2px;
+  }
+  .resume-sheet[data-template="atelier"] .resume-header {
+    grid-column: 1;
+    grid-row: 2;
+    padding: 22px 24px 18px !important;
+    margin-bottom: 0 !important;
+    border-bottom: 1px solid var(--on-border);
+    border-right: 1px solid var(--on-border);
+  }
+  .resume-sheet[data-template="atelier"] .resume-header h1 {
+    font-size: 26px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    line-height: 1.08;
+    text-transform: uppercase;
+    color: var(--on-fg);
+    margin: 0;
+  }
+  .resume-sheet[data-template="atelier"] .resume-header-role {
+    font-size: 10.5px !important;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--on-fg-muted) !important;
+    font-weight: 500 !important;
+    margin-top: 8px !important;
+  }
+  .resume-sheet[data-template="atelier"] .resume-contact {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 7px;
+    margin-top: 14px !important;
+    font-size: 11.5px !important;
+  }
+  .resume-sheet[data-template="atelier"] .resume-body {
+    display: contents;
+  }
+  .resume-sheet[data-template="atelier"] .resume-col-side {
+    grid-column: 1;
+    grid-row: 3;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    min-width: 0;
+    padding: 18px 24px 28px;
+    border-right: 1px solid var(--on-border);
+  }
+  .resume-sheet[data-template="atelier"] .resume-col-main {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+    min-width: 0;
+    padding: 28px 30px;
+  }
+  .resume-sheet[data-template="atelier"] .resume-side-photo-wrap {
+    display: none;
+  }
+  .resume-sheet[data-template="atelier"] .resume-section {
+    order: 0;
+    margin-bottom: 0 !important;
+  }
+  .resume-sheet[data-template="atelier"] .resume-section h2 {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--on-fg);
+    border-bottom: 1px solid var(--on-border);
+    padding-bottom: 5px;
+    margin-bottom: 10px;
+  }
+  .resume-sheet[data-template="atelier"] .resume-section-skills ul {
+    font-size: 12px;
+    line-height: 1.5;
+    padding-left: 0 !important;
+    list-style: none;
+    margin: 0;
+  }
+  .resume-sheet[data-template="atelier"] .resume-section-skills li {
+    margin-bottom: 10px !important;
+    color: var(--on-fg-muted);
+  }
+  .resume-sheet[data-template="atelier"] .resume-section-skills li strong {
+    display: block;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--on-fg);
+    margin-bottom: 2px;
+  }
+
+  /* --- Metro Clean: bold left uppercase name, right icon stack, borderless 2-col --- */
+  .resume-sheet[data-template="metro"] .resume-header {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      "name contact"
+      "role contact"
+      "note contact";
+    column-gap: 36px;
+    row-gap: 6px;
+    align-items: start;
+    border-bottom: 1px solid var(--on-border);
+    padding-bottom: 18px !important;
+    margin-bottom: 22px !important;
+  }
+  .resume-sheet[data-template="metro"] .resume-header h1 {
+    grid-area: name;
+    font-size: 30px;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    line-height: 1;
+    margin: 0 !important;
+  }
+  .resume-sheet[data-template="metro"] .resume-header-role {
+    grid-area: role;
+    font-size: 12.5px !important;
+    font-weight: 500 !important;
+    color: var(--on-fg-muted) !important;
+  }
+  .resume-sheet[data-template="metro"] .resume-header-note {
+    grid-area: note;
+    font-size: 11.5px;
+  }
+  .resume-sheet[data-template="metro"] .resume-header > div.resume-contact {
+    grid-area: contact;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    align-self: start;
+    gap: 7px;
+    text-align: right;
+    font-size: 12px !important;
+    line-height: 1.25;
+    margin-top: 0 !important;
+  }
+  .resume-sheet[data-template="metro"] .resume-contact-item {
+    flex-direction: row-reverse;
+    gap: 8px;
+  }
+  .resume-sheet[data-template="metro"] .resume-body {
+    display: grid;
+    grid-template-columns: 245px 1fr;
+    gap: 32px;
+    align-items: start;
+  }
+  .resume-sheet[data-template="metro"] .resume-col-side {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+  }
+  .resume-sheet[data-template="metro"] .resume-col-main {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+  }
+  .resume-sheet[data-template="metro"] .resume-side-photo-wrap {
+    display: block;
+    width: 100%;
+    aspect-ratio: 1 / 1;
+    border-radius: 4px;
+    overflow: hidden;
+    background: var(--on-surface-muted);
+    margin-bottom: 4px;
+  }
+  .resume-sheet[data-template="metro"] .resume-section {
+    order: 0;
+    margin-bottom: 0 !important;
+  }
+  .resume-sheet[data-template="metro"] .resume-section h2 {
+    font-size: 11.5px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--on-fg);
+    border-bottom: 1.5px solid var(--on-fg);
+    padding-bottom: 5px;
+    margin-bottom: 10px;
+  }
+  .resume-sheet[data-template="metro"] .resume-section-skills ul {
+    font-size: 12px;
+    line-height: 1.55;
+    padding-left: 0 !important;
+    list-style: none;
+    margin: 0;
+  }
+  .resume-sheet[data-template="metro"] .resume-section-skills li {
+    margin-bottom: 9px !important;
+    color: var(--on-fg-muted);
+  }
+  .resume-sheet[data-template="metro"] .resume-section-skills li strong {
+    display: block;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--on-fg);
+    margin-bottom: 2px;
+  }
+
+  @media print {
+    /* Preserve the exact 2-column Modern, Split, Editorial, Slate, Atelier, and Metro layouts in print */
+    .resume-sheet[data-template="modern"] .resume-body,
+    .resume-sheet[data-template="editorial"] .resume-body,
+    .resume-sheet[data-template="metro"] .resume-body {
+      display: grid;
+      grid-template-columns: 195px 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+    .resume-sheet[data-template="slate"] {
+      page: slate;
+      grid-template-columns: 205px 1fr;
+      border-radius: 0 !important;
+      overflow: visible !important;
+    }
+    .resume-sheet[data-template="slate"]::before {
+      content: "";
+      position: fixed;
+      top: 0;
+      left: 0;
+      bottom: 0;
+      width: 205px;
+      background: #2d3138;
+      z-index: 0;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .resume-sheet[data-template="slate"] .resume-photo-wrap,
+    .resume-sheet[data-template="slate"] .resume-header,
+    .resume-sheet[data-template="slate"] .resume-col-side,
+    .resume-sheet[data-template="slate"] .resume-col-main {
+      position: relative;
+      z-index: 1;
+    }
+    .resume-sheet[data-template="slate"] .resume-col-main {
+      padding: 12mm 12mm 12mm 10mm;
+      -webkit-box-decoration-break: clone;
+      box-decoration-break: clone;
+    }
+    .resume-sheet[data-template="slate"] .resume-col-side {
+      -webkit-box-decoration-break: clone;
+      box-decoration-break: clone;
+    }
+    .resume-sheet[data-template="slate"] .resume-section-projects,
+    .resume-sheet[data-template="slate"] .resume-section-certifications {
+      padding-top: 10mm;
+    }
+    .resume-sheet[data-template="atelier"] {
+      page: slate;
+      grid-template-columns: 205px 1fr;
+      border-radius: 0 !important;
+    }
+    .resume-sheet[data-template="atelier"] .resume-col-main {
+      padding: 12mm 12mm 12mm 10mm;
+      -webkit-box-decoration-break: clone;
+      box-decoration-break: clone;
+    }
+    .resume-sheet[data-template="atelier"] .resume-col-side {
+      -webkit-box-decoration-break: clone;
+      box-decoration-break: clone;
+    }
+    .resume-sheet[data-template="sidebar-right"] .resume-body {
+      display: grid;
+      grid-template-columns: 1fr 195px;
+      gap: 18px;
+      align-items: start;
+    }
+    .resume-sheet[data-template="modern"] .resume-col-side,
+    .resume-sheet[data-template="editorial"] .resume-col-side,
+    .resume-sheet[data-template="atelier"] .resume-col-side,
+    .resume-sheet[data-template="metro"] .resume-col-side {
+      padding-right: 14px;
+      gap: 12px;
+    }
+    .resume-sheet[data-template="sidebar-right"] .resume-col-side {
+      padding: 10px 12px;
+      gap: 12px;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .resume-sheet[data-template="modern"] .resume-col-main,
+    .resume-sheet[data-template="editorial"] .resume-col-main,
+    .resume-sheet[data-template="atelier"] .resume-col-main,
+    .resume-sheet[data-template="metro"] .resume-col-main,
+    .resume-sheet[data-template="sidebar-right"] .resume-col-main {
+      gap: 12px;
+    }
+    .resume-sheet[data-template="modern"],
+    .resume-sheet[data-template="editorial"],
+    .resume-sheet[data-template="atelier"],
+    .resume-sheet[data-template="metro"],
+    .resume-sheet[data-template="slate"],
+    .resume-sheet[data-template="sidebar-right"] {
+      font-size: 9.5pt;
+    }
+    .resume-sheet[data-template="modern"] .resume-section p,
+    .resume-sheet[data-template="modern"] .resume-section li,
+    .resume-sheet[data-template="editorial"] .resume-section p,
+    .resume-sheet[data-template="editorial"] .resume-section li,
+    .resume-sheet[data-template="atelier"] .resume-section p,
+    .resume-sheet[data-template="atelier"] .resume-section li,
+    .resume-sheet[data-template="metro"] .resume-section p,
+    .resume-sheet[data-template="metro"] .resume-section li,
+    .resume-sheet[data-template="slate"] .resume-section p,
+    .resume-sheet[data-template="slate"] .resume-section li,
+    .resume-sheet[data-template="sidebar-right"] .resume-section p,
+    .resume-sheet[data-template="sidebar-right"] .resume-section li {
+      font-size: 9.2pt !important;
+      line-height: 1.38 !important;
+    }
+    .resume-sheet[data-template="modern"] .resume-section-skills ul,
+    .resume-sheet[data-template="editorial"] .resume-section-skills ul,
+    .resume-sheet[data-template="atelier"] .resume-section-skills ul,
+    .resume-sheet[data-template="metro"] .resume-section-skills ul,
+    .resume-sheet[data-template="slate"] .resume-section-skills ul,
+    .resume-sheet[data-template="sidebar-right"] .resume-section-skills ul {
+      font-size: 8.6pt;
+      line-height: 1.38;
+    }
+    .resume-sheet[data-template="modern"] .resume-section-skills ul,
+    .resume-sheet[data-template="sidebar-right"] .resume-section-skills ul {
+      padding-left: 14px;
     }
   }
 </style>

@@ -39,7 +39,7 @@ const PERSONAS = [
     years: "13+",
     skills: ["TypeScript", "Rust", "Go", "Node.js", "PostgreSQL", "System Design", "Technical Leadership", "Docker", "Kubernetes", "REST APIs"],
     roles: [
-      { title: "Head, IT Asset and Inventory Platforms", company: "Kestrel Financial", bullet: "Led architecture and delivery of an enterprise CMDB portal and Access Management System (AMS)." },
+      { title: "Head, IT Asset and Inventory Platforms", company: "Kestrel Financial", bullet: "Led architecture and delivery of an enterprise asset inventory portal and identity governance platform." },
       { title: "Head of Digital Channels", company: "Pacific Clearing Corp", bullet: "Spearheaded native Swift mobile banking architecture and core digital channels." },
       { title: "Deputy Head of Digital Engineering", company: "MetroPay Systems", bullet: "Directed digital transformation initiatives across mobile and web platforms." },
       { title: "Senior Technical Project Manager", company: "Apex Digital Solutions", bullet: "Delivered cross-border mobile and web payment integrations at scale." },
@@ -50,7 +50,7 @@ const PERSONAS = [
       { name: "AgentKit", desc: "Polyglot agent-native UI framework with a Go CLI and validation server" },
       { name: "RenderBox", desc: "WebGPU-accelerated headless browser runtime built with Rust" },
     ],
-    acronyms: ["CMDB", "AMS", "MCP", "RBAC"],
+    acronyms: ["IAM", "SSO", "MCP", "RBAC"],
   },
   {
     role: "Senior Backend Engineer",
@@ -302,7 +302,21 @@ function buildSummaryDataset() {
     });
   }
 
-  // Part B: 1500 Raw Facts -> Highly Varied Freeform Summary (combinatorial structures, zero duplicate employer mentions)
+  // Part B: 1800 Raw Facts -> 12 Distinct Conditioned Angle Structures (no duplicate employer mentions)
+  const allAngles = [
+    "role-impact",
+    "years-stack",
+    "open-source-lead",
+    "architecture-scale",
+    "executive-strategy",
+    "hands-on-builder",
+    "product-delivery",
+    "career-progression",
+    "concise-pitch",
+    "ats-keyword-dense",
+    "leadership-mentorship",
+    "cross-functional",
+  ];
   const flavorSets = [
     ["executive", "leadership"],
     ["architecture", "handson"],
@@ -320,7 +334,7 @@ function buildSummaryDataset() {
     ["ats", "impact", "leadership"],
   ];
 
-  for (let i = 0; i < 1500; i++) {
+  for (let i = 0; i < 1800; i++) {
     const p = PERSONAS[i % PERSONAS.length];
     const roleTitle = pick(roleVariants(p));
     const targetRole = pick(TARGET_ROLES);
@@ -333,11 +347,13 @@ function buildSummaryDataset() {
     const projNames = p.projects.map((x) => x.name).join(", ");
     const fl = flavorSets[i % flavorSets.length];
     const omitEmployers = fl.includes("no-employers");
-    const isConcise = fl.includes("concise");
-    const hasOpenSource = Boolean(projNames) && (fl.includes("opensource") || i % 3 === 0);
     const extra = i % 3 === 0 ? pick(CUSTOM_INSTRUCTIONS) : "";
     const topSkills = candSkills.slice(0, 5).join(", ");
     const focusSkills = candSkills.slice(0, 3).join(", ");
+    const anglePool = projNames ? allAngles : allAngles.filter((a) => a !== "open-source-lead");
+    const angleId = anglePool[i % anglePool.length];
+    const orgScope = omitEmployers ? "enterprise and high-growth environments" : companiesStr;
+    const projClause = projNames ? ` Creator of open-source tooling including ${projNames}.` : "";
 
     const userLines = [
       `Target Role: ${targetRole} | Target Skills: ${jdSkills.slice(0, 4).join(", ")}`,
@@ -349,109 +365,91 @@ function buildSummaryDataset() {
       projNames ? `Projects: ${projNames}` : "",
       `Requested Tone: executive`,
       `Requested Flavors: ${fl.join(", ")}`,
+      `Angle: ${angleId}`,
       extra ? `Custom Instruction: ${extra}` : "",
-      `Write a cohesive, polished executive-toned third-person resume summary from these raw profile facts${omitEmployers ? " without listing employer names" : ""}.`,
+      `Write a cohesive, polished executive-toned third-person resume summary from these raw profile facts following the requested Angle${omitEmployers ? " without listing employer names" : ""}.`,
       "",
       "Resume Summary:",
     ].filter((x) => x !== "");
 
     let assistantText = "";
-    const variant = i % 10;
-
-    if (omitEmployers) {
-      const noEmpOpeners = [
-        `${roleTitle} with ${p.years} years of experience leading engineering teams and architecting scalable production systems.`,
-        `With ${p.years} years of software engineering and leadership experience, guides teams from architecture through production delivery.`,
-        `Seasoned ${roleTitle} bringing ${p.years} years of hands-on delivery across distributed platforms and technical strategy.`,
-        `Engineering leader and ${roleTitle} with ${p.years} years of experience turning complex product requirements into resilient software.`,
-      ];
-      const noEmpMids = [
-        `Deep technical expertise spans ${topSkills}.`,
-        `Applies ${topSkills} to balance delivery velocity, security, and long-term maintainability.`,
-        `Combines hands-on engineering across ${topSkills} with pragmatic architectural standards.`,
-      ];
-      const noEmpEnds = hasOpenSource
-        ? [
-            `Creator and maintainer of open-source tools including ${projNames}.`,
-            `Active open-source builder behind ${projNames}.`,
-          ]
-        : [
-            `Known for mentoring engineers and aligning technical trade-offs across ${focusSkills} with business outcomes.`,
-            `Partners with product and engineering stakeholders to ship durable systems built on ${focusSkills}.`,
-          ];
-      assistantText = isConcise
-        ? `${pick(noEmpOpeners)} ${pick(noEmpMids)}${hasOpenSource ? ` ${pick(noEmpEnds)}` : ""}`
-        : `${pick(noEmpOpeners)} ${pick(noEmpMids)} ${pick(noEmpEnds)}`;
-    } else if (hasOpenSource && variant < 3) {
-      // Lead with open-source + years/role, mention companies ONCE
-      const osOpeners = [
-        `Creator of open-source developer tooling including ${projNames}, backed by ${p.years} years of engineering leadership as ${roleTitle} across ${companiesStr}.`,
-        `Builder behind open-source projects such as ${projNames}, bringing ${p.years} years of experience across ${companiesStr}.`,
-        `${roleTitle} and open-source author of ${projNames} with ${p.years} years of experience delivering production platforms at ${companiesStr}.`,
-      ];
-      const osMids = [
-        `Core technical stack spans ${topSkills}.`,
-        `Specializes in ${topSkills} to build fast, maintainable systems from prototype to production.`,
-        `Pairs hands-on coding in ${topSkills} with clear architectural ownership and team mentorship.`,
-      ];
-      assistantText = isConcise
-        ? `${pick(osOpeners)} ${pick(osMids)}`
-        : `${pick(osOpeners)} ${pick(osMids)} Drives pragmatic engineering execution and reliable delivery across ${focusSkills}.`;
-    } else if (variant === 3 || variant === 4) {
-      // Lead with years + skills, then mention roles/companies ONCE
-      const stackOpeners = [
-        `Bringing ${p.years} years of experience across ${topSkills}, currently serving as ${rolesWithCompany[0]}.`,
-        `With ${p.years} years of hands-on delivery in ${topSkills}, leads technical architecture and execution as ${roleTitle}.`,
-      ];
-      const stackMids = priorRolesWithCompany.length
-        ? `Previous leadership and engineering roles include ${priorRolesWithCompany.join(" and ")}.`
-        : `Delivered mission-critical software platforms at ${companiesStr}.`;
-      const stackEnds = hasOpenSource
-        ? `Also built and maintains open-source tools including ${projNames}.`
-        : `Focuses on system reliability, clean architecture, and mentoring engineering teams.`;
-      assistantText = isConcise
-        ? `${pick(stackOpeners)} ${stackMids}`
-        : `${pick(stackOpeners)} ${stackMids} ${stackEnds}`;
-    } else if (variant === 5 || variant === 6) {
-      // Architecture / Impact opener, mention companies ONCE
-      const archOpeners = [
-        `Systems-focused ${roleTitle} with ${p.years} years of experience designing scalable architectures across ${companiesStr}.`,
-        `Engineering leader and ${roleTitle} with ${p.years} years of experience shipping high-reliability platforms at ${companiesStr}.`,
-        `Hands-on ${roleTitle} bringing ${p.years} years of technical delivery across ${companiesStr}.`,
-      ];
-      const archMids = [
-        `Leverages ${topSkills} to accelerate engineering velocity while keeping production systems maintainable.`,
-        `Writes production code across ${topSkills} and guides cross-functional teams on architectural trade-offs.`,
-        `Applies ${topSkills} to turn ambiguous product goals into resilient, observable services.`,
-      ];
-      const archEnds = hasOpenSource
-        ? `Author of open-source projects including ${projNames}.`
-        : `Partners closely with product and business stakeholders to deliver measurable operational impact.`;
-      assistantText = isConcise
-        ? `${pick(archOpeners)} ${pick(archMids)}`
-        : `${pick(archOpeners)} ${pick(archMids)} ${archEnds}`;
-    } else {
-      // Executive / Leadership opener with prior roles cleanly separated (never repeating Sentence 1's companies)
-      const execOpeners = [
-        `${roleTitle} with ${p.years} years of progressive engineering leadership and hands-on delivery.`,
-        `Strategic ${roleTitle} bringing ${p.years} years of experience scaling engineering teams and production platforms.`,
-        `Delivery-focused ${roleTitle} with ${p.years} years of experience bridging technical strategy and execution.`,
-      ];
-      const execMids = [
-        `Track record spans ${rolesWithCompany.slice(0, 3).join(", ")}.`,
-        `Led software architecture and delivery across ${companiesStr}.`,
-      ];
-      const execEnds = hasOpenSource
-        ? `Technical depth covers ${topSkills}, alongside creating open-source tooling including ${projNames}.`
-        : `Core strengths span ${topSkills}, technical governance, and mentoring high-performing teams.`;
-      assistantText = `${pick(execOpeners)} ${pick(execMids)} ${execEnds}`;
+    switch (angleId) {
+      case "role-impact":
+        assistantText = pick([
+          `Results-driven ${roleTitle} with ${p.years} years of experience delivering reliable software platforms across ${orgScope}. Applies ${topSkills} to accelerate engineering velocity and improve operational resilience.${projClause || ` Focuses on measurable delivery outcomes across ${focusSkills}.`}`,
+          `Accomplished ${roleTitle} bringing ${p.years} years of high-impact delivery across ${orgScope}. Turns complex business requirements into scalable production systems using ${topSkills}.${projClause || ` Known for high reliability and pragmatic execution.`}`,
+        ]);
+        break;
+      case "years-stack":
+        assistantText = pick([
+          `With ${p.years} years of engineering experience in ${topSkills}, ${omitEmployers ? `serves as a ${roleTitle} building resilient production platforms.` : `currently serves as ${rolesWithCompany[0]}.`} ${!omitEmployers && priorRolesWithCompany.length ? `Earlier roles include ${priorRolesWithCompany.join(" and ")}.` : `Specializes in clean architecture and maintainable delivery.`}${projClause}`,
+          `Brings ${p.years} years of hands-on mastery across ${topSkills}, guiding technical execution as ${roleTitle}${omitEmployers ? "" : ` across ${companiesStr}`}. Balances rapid iteration with long-term system stability.${projClause || ` Mentors teams on engineering standards across ${focusSkills}.`}`,
+        ]);
+        break;
+      case "open-source-lead":
+        assistantText = pick([
+          `Creator and maintainer of open-source projects including ${projNames}, backed by ${p.years} years of experience as ${roleTitle}${omitEmployers ? "" : ` across ${companiesStr}`}. Specializes in ${topSkills} to ship fast, durable production software. Bridges hands-on tooling with technical leadership.`,
+          `Builder behind ${projNames}, bringing ${p.years} years of software engineering and leadership${omitEmployers ? "" : ` at ${companiesStr}`}. Combines deep proficiency in ${topSkills} with end-to-end ownership of production platforms.`,
+        ]);
+        break;
+      case "architecture-scale":
+        assistantText = pick([
+          `Systems-focused ${roleTitle} with ${p.years} years of experience designing fault-tolerant, scalable architectures${omitEmployers ? "" : ` across ${companiesStr}`}. Uses ${topSkills} to simplify complex infrastructure and keep systems maintainable at scale.${projClause || ` Guides high-stakes technical trade-offs across ${focusSkills}.`}`,
+          `Architects resilient, high-throughput platforms as a ${roleTitle} with ${p.years} years of experience${omitEmployers ? "" : ` across ${companiesStr}`}. Core engineering depth spans ${topSkills}.${projClause || ` Ensures long-term platform durability and observability.`}`,
+        ]);
+        break;
+      case "executive-strategy":
+        assistantText = pick([
+          `Strategic ${roleTitle} with ${p.years} years of executive technical leadership${omitEmployers ? "" : ` across ${companiesStr}`}. Aligns engineering roadmaps, governance, and ${topSkills} with long-term organizational goals.${projClause || ` Builds high-performing teams focused on durable delivery.`}`,
+          `Executive engineering leader and ${roleTitle} bringing ${p.years} years of experience scaling platforms and teams${omitEmployers ? "" : ` at ${companiesStr}`}. Combines strategic vision with technical fluency in ${topSkills}.${projClause}`,
+        ]);
+        break;
+      case "hands-on-builder":
+        assistantText = pick([
+          `Hands-on ${roleTitle} with ${p.years} years of experience writing production code and shipping systems${omitEmployers ? "" : ` across ${companiesStr}`}. Works directly across ${topSkills} while setting practical engineering standards.${projClause || ` Turns ambiguous problems into clean, tested software.`}`,
+          `Builder-first ${roleTitle} bringing ${p.years} years of software craftsmanship in ${topSkills}${omitEmployers ? "" : ` across ${companiesStr}`}. Stays close to the codebase to unblock teams and deliver reliable releases.${projClause}`,
+        ]);
+        break;
+      case "product-delivery":
+        assistantText = pick([
+          `Product-minded ${roleTitle} with ${p.years} years of experience shipping customer-facing platforms${omitEmployers ? "" : ` across ${companiesStr}`}. Pairs ${topSkills} with iterative delivery to turn product strategy into production reality.${projClause || ` Champions user-centric engineering and fast feedback loops.`}`,
+          `Delivers end-to-end digital products as a ${roleTitle} with ${p.years} years of experience${omitEmployers ? "" : ` at ${companiesStr}`}. Leverages ${topSkills} to bridge product goals with dependable engineering execution.${projClause}`,
+        ]);
+        break;
+      case "career-progression":
+        assistantText = omitEmployers
+          ? `Progressed through senior engineering and leadership roles over ${p.years} years, serving as ${roleTitle}. Deep technical foundation spans ${topSkills}.${projClause || ` Consistently elevated architecture and delivery standards.`}`
+          : `Progressed through key technical leadership roles including ${rolesWithCompany.slice(0, 3).join(", ")} over ${p.years} years. Core technical expertise spans ${topSkills}.${projClause || ` Consistently delivered mission-critical platforms at scale.`}`;
+        break;
+      case "concise-pitch":
+        assistantText = pick([
+          `${roleTitle} with ${p.years} years of experience${omitEmployers ? "" : ` across ${companiesStr}`}, specializing in ${topSkills}.${projClause || ` Focused on scalable architecture and reliable delivery.`}`,
+          `${p.years} years of engineering leadership and hands-on delivery as ${roleTitle}${omitEmployers ? "" : ` at ${companiesStr}`}, grounded in ${topSkills}.${projClause}`,
+        ]);
+        break;
+      case "ats-keyword-dense":
+        assistantText = `${roleTitle} bringing ${p.years} years of experience in ${candSkills.slice(0, 6).join(", ")}${omitEmployers ? "" : ` across ${companiesStr}`}. Proven track record delivering ${focusSkills} solutions with strong focus on architecture, reliability, and team execution.${projClause}`;
+        break;
+      case "leadership-mentorship":
+        assistantText = pick([
+          `People-first ${roleTitle} with ${p.years} years of experience mentoring engineers and scaling delivery teams${omitEmployers ? "" : ` across ${companiesStr}`}. Establishes clear architectural standards across ${topSkills} while fostering engineering ownership.${projClause}`,
+          `Leads and grows engineering teams as a ${roleTitle} with ${p.years} years of experience${omitEmployers ? "" : ` at ${companiesStr}`}. Combines technical depth in ${topSkills} with hands-on coaching and delivery governance.${projClause}`,
+        ]);
+        break;
+      case "cross-functional":
+      default:
+        assistantText = pick([
+          `Collaborative ${roleTitle} with ${p.years} years of experience partnering across engineering, product, and business teams${omitEmployers ? "" : ` at ${companiesStr}`}. Translates stakeholder priorities into maintainable systems built with ${topSkills}.${projClause}`,
+          `Bridges technical architecture and stakeholder alignment as a ${roleTitle} with ${p.years} years of experience${omitEmployers ? "" : ` across ${companiesStr}`}. Applies ${topSkills} to ship dependable platforms on schedule.${projClause}`,
+        ]);
+        break;
     }
 
     rows.push({
       messages: [
         { role: "system", content: sys },
         { role: "user", content: userLines.join("\n") },
-        { role: "assistant", content: assistantText },
+        { role: "assistant", content: assistantText.trim() },
       ],
     });
   }
@@ -459,14 +457,23 @@ function buildSummaryDataset() {
   return rows;
 }
 
-// 2. resume-headline-lora.jsonl (650+ examples: Master profile + JD-aligned + custom role override)
+// 2. resume-headline-lora.jsonl (900 examples: Master profile + JD-aligned + comma-containing titles + Current Headline)
 function buildHeadlineDataset() {
   const sys =
     "Output one resume headline: '<Role Title> | <Specialty 1>, <Specialty 2>, <Specialty 3>' (max 12 words, plain text, no sentences, no exclamation marks).";
   const rows = [];
+  const roleVariants = (p) => {
+    const base = [p.role];
+    if (p.role.includes("Staff")) base.push("Head, Platform & Core Systems", "Head, IT Asset & Inventory Systems");
+    if (p.role.includes("Principal")) base.push("Director, Cloud & Infrastructure");
+    if (p.role.includes("Manager")) base.push("VP, Engineering & Delivery");
+    if (p.role.includes("Senior")) base.push("Lead, Product Engineering");
+    return base;
+  };
 
-  for (let i = 0; i < 650; i++) {
+  for (let i = 0; i < 900; i++) {
     const p = PERSONAS[i % PERSONAS.length];
+    const candRole = pick(roleVariants(p));
     const hasJd = i % 3 !== 0;
     const jdTitle = pick(TARGET_ROLES);
     const jdPool = pick(JD_SKILL_POOLS);
@@ -474,9 +481,12 @@ function buildHeadlineDataset() {
     const matched = allSkills.filter((s) => jdPool.includes(s));
     const selected = hasJd && i % 2 === 0 ? sample(jdPool, 3) : [];
     const customOverride = i % 5 === 0 ? `Write it to match ${jdTitle} role.` : "";
+    const curHead = i % 2 === 0 ? `${candRole} | ${allSkills.slice(0, 3).join(", ")}` : "";
 
-    const roleOut = customOverride || hasJd ? jdTitle : p.role;
-    const specsOut = Array.from(new Set([...selected, ...matched, ...allSkills])).slice(0, 3);
+    const roleOut = customOverride ? jdTitle : (hasJd && i % 4 === 0 ? jdTitle : candRole);
+    const specsOut = Array.from(new Set([...selected, ...matched, ...allSkills]))
+      .filter((s) => s.toLowerCase() !== roleOut.toLowerCase())
+      .slice(0, 3);
 
     const userLines = [
       "Write ONE concise resume headline line in the format '<Role Title> | <Specialty 1>, <Specialty 2>, <Specialty 3>' (at most 12 words, no sentences, no exclamation marks).",
@@ -484,6 +494,7 @@ function buildHeadlineDataset() {
       selected.length ? `Selected Skills to Emphasize: ${selected.join(", ")}` : "",
       hasJd ? `Target Job Skills: ${jdPool.join(", ")}` : "",
       matched.length ? `Candidate Skills Matching Job: ${matched.join(", ")}` : "",
+      curHead ? `Current Headline: ${curHead}` : "",
       `Roles: ${p.roles.map((r) => `${r.title} at ${r.company}`).join("; ")}`,
       `Skills: ${allSkills.join(", ")}`,
       customOverride ? `Custom Instruction (follow this closely): ${customOverride}` : "",
@@ -566,83 +577,245 @@ function buildScoreDataset() {
   return rows;
 }
 
-// 4. resume-bullets-lora.jsonl (800+ examples: numbered custom points, acronym preservation, crisp third-person)
+// 4. resume-bullets-lora.jsonl (900+ combinatorial examples: strictly grounded in prompt entities, numbered custom points, acronym preservation, crisp third-person)
 function buildBulletsDataset() {
   const sys =
     "Output crisp third-person action-verb resume bullets ('- ...') or 1-2 sentence project descriptions in plain text. No pronouns (I, me, my, we, our, you, your), no markdown, no invented facts.";
   const rows = [];
 
-  const bulletTemplates = [
-    {
-      role: "Head, IT Asset and Inventory Platforms at Kestrel Financial",
-      input: ["- Leading development of a CMDB portal and an Access Management System for the enterprise."],
-      custom: "1. Leading a development team to build CMDB project. 2. Using django, python, vue and along with postgress. 3. Alignment with stakeholder on implementation, inventory and compliance. 4. Architect the project end-to-end with E2E and Agentic AI testing.",
-      output: [
-        "- Led an engineering team to architect and deliver the enterprise CMDB portal and Access Management System (AMS) end-to-end.",
-        "- Built full-stack services using Python, Django, Vue.js, and PostgreSQL with automated E2E and Agentic AI testing workflows.",
-        "- Aligned with enterprise stakeholders on IT asset inventory governance, access controls, and regulatory compliance standards.",
-      ],
-    },
-    {
-      role: "Head of Digital Channels at Pacific Clearing Corp",
-      input: ["- Spearheaded the architecture and development of the mobile digital application using Swift."],
-      custom: "emphasize serverless AWS Lambda and MongoDB Atlas scalability",
-      output: [
-        "- Architected and delivered the flagship native Swift and Kotlin mobile application with modern Compose UI and SwiftUI.",
-        "- Engineered serverless backend integrations on AWS Lambda and MongoDB Atlas to sustain high transaction throughput.",
-        "- Directed the Digital Channels department across mobile, web, and core platform services.",
-      ],
-    },
-    {
-      role: "Senior Backend Engineer at Northstar Payments",
-      input: ["- Worked on payment APIs and Kafka consumers."],
-      custom: "highlight idempotency, SLA reliability, and Ruby on Rails",
-      output: [
-        "- Engineered idempotent payment settlement APIs in Ruby on Rails and Go backed by Apache Kafka event streams.",
-        "- Improved checkout reliability to 99.99% SLA through automated integration testing and dead-letter replay tooling.",
-      ],
-    },
-    {
-      role: "Senior Full-Stack Engineer at FieldOps Hub",
-      input: ["- Built web and mobile features for field teams."],
-      custom: "",
-      output: [
-        "- Delivered offline-capable React Native and TypeScript scheduling workflows integrated with GraphQL and PostgreSQL.",
-        "- Standardized reusable UI components and E2E Playwright test suites, reducing release regressions across web and mobile.",
-      ],
-    },
-    {
-      role: "Principal Cloud Architect at Meridian Cloud",
-      input: ["- Managed AWS infrastructure and CI/CD pipelines."],
-      custom: "emphasize Terraform IaC, Kubernetes, and observability",
-      output: [
-        "- Architected multi-region AWS and Kubernetes landing zones provisioned with Terraform Infrastructure as Code (IaC).",
-        "- Implemented OpenTelemetry observability and automated GitHub Actions CI/CD pipelines, cutting deployment lead time by 45%.",
-      ],
-    },
+  const projectNouns = [
+    "billing reconciliation service",
+    "customer onboarding portal",
+    "telemetry ingestion pipeline",
+    "inventory tracking platform",
+    "checkout microservice",
+    "self-serve analytics dashboard",
+    "identity federation gateway",
+    "notification dispatch engine",
+    "warehouse sync worker",
+    "search indexing service",
+    "component design system",
+    "deployment automation CLI",
+    "fraud scoring API",
+    "document workflow engine",
+    "partner integration hub",
+    "observability alerting platform",
   ];
 
-  for (let i = 0; i < 820; i++) {
-    const p = PERSONAS[i % PERSONAS.length];
-    const tpl = bulletTemplates[i % bulletTemplates.length];
-    const targetRole = pick(TARGET_ROLES);
-    const useTpl = i % 2 === 0;
-    const roleHeader = useTpl ? tpl.role : `${p.roles[0].title} at ${p.roles[0].company}`;
-    const existing = useTpl ? tpl.input : [`- ${p.roles[0].bullet}`];
-    const extra = useTpl ? (i % 4 === 0 ? "" : tpl.custom) : pick(CUSTOM_INSTRUCTIONS);
+  const stakeholderGoals = [
+    "security and audit readiness",
+    "latency reduction and SLA reliability",
+    "regulatory compliance and governance",
+    "cost optimization and scalability",
+    "stakeholder alignment and delivery velocity",
+    "zero-downtime releases and fault tolerance",
+    "data accuracy and schema governance",
+    "cross-functional product alignment",
+  ];
 
-    const outBullets = useTpl
-      ? tpl.output
-      : [
-          `- ${p.roles[0].bullet.replace(/\.$/, "")}, leveraging ${sample(p.skills, 3).join(", ")}.`,
-          `- Partnered with engineering and product stakeholders to maintain security, scalability, and delivery velocity.`,
+  const testingPractices = [
+    "automated E2E and unit testing",
+    "integration and contract testing",
+    "load and fault-injection testing",
+    "automated regression suites",
+    "canary verification and smoke testing",
+    "CI/CD quality gates",
+  ];
+
+  const typoForms = [
+    ["PostgreSQL", "postgress"],
+    ["stakeholders", "stackholders"],
+    ["implementation", "implemention"],
+    ["architecture", "architecure"],
+    ["management", "managment"],
+    ["development", "developement"],
+  ];
+
+  const injectNaturalTypos = (text, idx) => {
+    let out = text;
+    if (idx % 5 === 0) {
+      for (const [clean, typo] of typoForms) {
+        out = out.replace(new RegExp(`\\b${clean}\\b`, "i"), typo);
+      }
+    }
+    return out;
+  };
+
+  const leadVerbs = ["Led", "Directed", "Spearheaded", "Managed"];
+  const buildVerbs = ["Built", "Engineered", "Architected", "Developed", "Implemented", "Delivered"];
+  const alignVerbs = ["Aligned", "Partnered", "Collaborated", "Coordinated"];
+
+  for (let i = 0; i < 900; i++) {
+    const p = PERSONAS[i % PERSONAS.length];
+    const targetRole = pick(TARGET_ROLES);
+    const roleObj = pick(p.roles);
+    const roleHeader = `${roleObj.title} at ${roleObj.company}`;
+    const isFromScratch = i % 2 === 1;
+    const stack = sample(p.skills, 3 + (i % 2));
+    const proj = pick(projectNouns);
+    const goal = pick(stakeholderGoals);
+    const testing = pick(testingPractices);
+    const acronym = pick(p.acronyms || ["API", "CI/CD", "SLA"]);
+
+    let extra = "";
+    let existing = [];
+    let outBullets = [];
+
+    if (isFromScratch) {
+      const style = i % 3;
+      if (style === 0) {
+        // Numbered multi-point custom prompt (like user's 1. ... 2. ... 3. ... 4. ...)
+        const rawPrompt = [
+          `1. Lead a team to build ${proj}.`,
+          `2. Use ${stack.join(", ")}.`,
+          `3. Align with stakeholders on implementation, ${goal}, and ${acronym}.`,
+          `4. Architect end-to-end with ${testing}.`,
+        ].join(" ");
+        extra = injectNaturalTypos(rawPrompt, i);
+        outBullets = [
+          `- ${pick(leadVerbs)} an engineering team to architect and deliver the ${proj} end-to-end.`,
+          `- ${pick(buildVerbs)} core services using ${stack.join(", ")} with ${testing}.`,
+          `- ${pick(alignVerbs)} with stakeholders on implementation, ${goal}, and ${acronym} standards.`,
         ];
+      } else if (style === 1) {
+        // Concise directive + stack + goal
+        extra = `Build ${proj} with ${stack.slice(0, 3).join(", ")}; focus on ${goal} and ${acronym}`;
+        outBullets = [
+          `- ${pick(buildVerbs)} the ${proj} using ${stack.slice(0, 3).join(", ")} to support ${acronym} workflows.`,
+          `- Delivered measurable improvements in ${goal} through ${testing}.`,
+        ];
+      } else {
+        // Role bullet + stack expansion
+        const cleanBase = roleObj.bullet.replace(/\.$/, "");
+        extra = `${cleanBase}. Stack: ${stack.slice(0, 3).join(", ")}. Focus on ${goal}.`;
+        outBullets = [
+          `- ${cleanBase}, leveraging ${stack.slice(0, 3).join(", ")}.`,
+          `- ${pick(alignVerbs)} with engineering and product stakeholders to drive ${goal}.`,
+        ];
+      }
+    } else {
+      // Sharpen existing bullets (messy first-person or plain draft -> crisp third-person)
+      const cleanBase = roleObj.bullet.replace(/\.$/, "");
+      const addTools = [
+        "Playwright",
+        "Redis",
+        "Docker",
+        "Terraform",
+        "Kafka",
+        "GraphQL",
+        "OpenTelemetry",
+        "Kubernetes",
+        "Pytest",
+        "Vitest",
+        "gRPC",
+        "Snowflake",
+      ];
+      const draftStyle = i % 5;
+      if (draftStyle === 0) {
+        existing = [
+          `- I led a team to build ${proj} using ${stack.slice(0, 3).join(", ")}.`,
+          `- We worked with stakeholders on ${goal}.`,
+        ];
+        extra = i % 4 === 0 ? "" : `highlight ${acronym} and ${testing}`;
+        outBullets = [
+          `- ${pick(leadVerbs)} a team to deliver the ${proj} using ${stack.slice(0, 3).join(", ")}${extra ? ` with ${testing}` : ""}.`,
+          `- ${pick(alignVerbs)} with stakeholders on ${goal}${extra ? ` and ${acronym} compliance` : ""}.`,
+        ];
+      } else if (draftStyle === 1) {
+        existing = [`- I was responsible for ${cleanBase.charAt(0).toLowerCase() + cleanBase.slice(1)}.`];
+        extra = i % 6 === 0 ? `emphasize ${stack.slice(0, 2).join(", ")} and ${acronym}` : "";
+        outBullets = [
+          `- ${cleanBase}${extra ? `, applying ${stack.slice(0, 2).join(", ")} and ${acronym} standards` : ""}.`,
+          `- ${pick(alignVerbs)} with cross-functional stakeholders to maintain reliability and delivery velocity.`,
+        ];
+      } else if (draftStyle === 2) {
+        existing = [
+          `- Built ${proj} in ${stack[0]} and ${stack[1]}.`,
+          `- Added ${testing} for production releases.`,
+        ];
+        extra = "";
+        outBullets = [
+          `- ${pick(buildVerbs)} the ${proj} in ${stack[0]} and ${stack[1]}, improving production stability.`,
+          `- Implemented ${testing} to reduce release regressions across deployments.`,
+        ];
+      } else {
+        // 40% of Sharpen rows: 2-4 existing bullets + general edit Custom Instruction:
+        // (a) concept/skill/tool addition ("Add project management", "Add Playwright.", "Include stakeholder alignment")
+        // (b) new-bullet addition ("Add Architected the X using Y.")
+        // (c) emphasis / focus ("Emphasize leadership and mentoring")
+        const addConcepts = [
+          "project management",
+          "stakeholder communication",
+          "agile delivery",
+          "technical mentoring",
+          "incident response",
+          "cost optimization",
+          "capacity planning",
+          "cross-functional leadership",
+          "Playwright",
+          "Redis",
+          "Docker",
+          "Terraform",
+          "Kafka",
+          "GraphQL",
+          "OpenTelemetry",
+          "Kubernetes",
+          "Snowflake",
+        ];
+        const addConcept = addConcepts[i % addConcepts.length];
+        const b1 = `${pick(leadVerbs)} an engineering team to architect and deliver the ${proj} end-to-end with ${testing}.`;
+        const b2 = `${pick(buildVerbs)} core services using ${stack.slice(0, 3).join(", ")}.`;
+        const b3 = `${pick(alignVerbs)} with stakeholders on ${goal}.`;
+        const b4 = `${pick(buildVerbs)} ${acronym} workflows to support production governance.`;
+        existing = i % 8 === 7 ? [`- ${b1}`, `- ${b2}`, `- ${b3}`, `- ${b4}`] : [`- ${b1}`, `- ${b2}`, `- ${b3}`];
+
+        if (draftStyle === 3) {
+          const addVerb = pick(["Add", "Include", "Mention"]);
+          const endDot = i % 2 === 0 ? "." : "";
+          const promptTerm = i % 3 === 0 ? addConcept.toLowerCase() : addConcept;
+          extra = `${addVerb} ${promptTerm}${endDot}`;
+          if (i % 4 === 0) {
+            // Weave into leadership/alignment bullet when it's a management/process concept, or tech bullet
+            outBullets = [
+              `- ${b1}`,
+              `- ${b2}`,
+              `- ${b3.replace(/\.$/, "")}, driving ${addConcept}.`,
+              ...(existing.length === 4 ? [`- ${b4}`] : []),
+            ];
+          } else {
+            outBullets = [
+              `- ${b1}`,
+              `- ${b2.replace(/\.$/, "")}, integrating ${addConcept}.`,
+              `- ${b3}`,
+              ...(existing.length === 4 ? [`- ${b4}`] : []),
+            ];
+          }
+        } else {
+          const extraProj = projectNouns[(i + 5) % projectNouns.length];
+          const extraStack = sample(p.skills, 2);
+          const extraAcronym = pick(p.acronyms || ["RBAC", "ABAC", "SSO"]);
+          const newClause = `${pick(buildVerbs)} the ${extraProj} using ${extraStack.join(" and ")} with ${extraAcronym}`;
+          const prefix = pick(["Add", "Add bullet:", "Also add", "Include"]);
+          extra = `${prefix} ${newClause}${i % 2 === 0 ? "." : ""}`;
+          outBullets = [
+            ...existing,
+            `- ${newClause}.`,
+          ];
+        }
+      }
+    }
+
+    const directive = isFromScratch
+      ? `Write 2-4 crisp action-verb resume bullets from scratch based on the Role and Custom Instruction (one per line starting with "- ", crisp action verbs, third-person resume voice, no invented facts):`
+      : (extra
+          ? `Sharpen these resume bullets and strictly apply Custom Instruction (one per line starting with "- ", crisp action verbs, third-person resume voice, no invented facts):`
+          : `Sharpen these resume bullets (one per line starting with "- ", crisp action verbs, third-person resume voice, no invented facts):`);
 
     const userText = [
       `Target Role: ${targetRole}`,
       `Role: ${roleHeader}`,
       extra ? `Custom Instruction: ${extra}` : "",
-      `Sharpen these resume bullets (one per line starting with "- ", crisp action verbs, third-person resume voice, no invented facts):`,
+      directive,
       ...existing,
     ].filter(Boolean).join("\n");
 
@@ -657,33 +830,65 @@ function buildBulletsDataset() {
   return rows;
 }
 
-// 5. Diverse verify, skills, prose, weave, tone (300+ unique rows each)
+// 5. Diverse sentence-level grammar, word-form, spelling, punctuation & proper-noun preservation (650+ unique rows)
 function buildVerifyDataset() {
-  const sys = "Fix grammar, remove pronouns and colon labels, preserve all real facts, and output plain text only.";
-  const intros = [
-    (p, r, sk) => `I am a ${p.role.toLowerCase()} with ${p.years} years of experience. I worked as ${r.title} at ${r.company} and my skills include ${sk}.`,
-    (p, r, sk) => `Certainly! Here is the rewritten summary: As ${r.title} at ${r.company}, I led projects using ${sk} for ${p.years} years.`,
-    (p, r, sk) => `Summary: I have ${p.years} years experience in ${p.domain}. We used ${sk} at ${r.company} where I served as ${r.title}.`,
-    (p, r, sk) => `Sure, here's your text: My name is Alex and I am responsible for ${r.title} duties at ${r.company} using ${sk}.`,
-  ];
-  const outputs = [
-    (p, r, sk) => `${p.role} with ${p.years} years of experience, including serving as ${r.title} at ${r.company} with expertise in ${sk}.`,
-    (p, r, sk) => `Directed ${r.title} initiatives at ${r.company} over ${p.years} years, applying ${sk} across production systems.`,
-    (p, r, sk) => `${r.title} at ${r.company} bringing ${p.years} years of experience in ${p.domain} and ${sk}.`,
-    (p, r, sk) => `Led ${r.title} execution at ${r.company}, leveraging ${sk} to deliver reliable production software.`,
-  ];
+  const sys = "Fix grammar, word-form, spelling, and punctuation errors in the sentence. Preserve all facts, companies, titles, and proper-noun casing. Output ONLY the corrected sentence.";
   const rows = [];
-  for (let i = 0; i < 360; i++) {
+  const typoPairs = [
+    (p, r, sk, proj) => [
+      `Creating of open-source tooling including ${proj}.`,
+      `Creator of open-source tooling including ${proj}.`,
+    ],
+    (p, r, sk, proj) => [
+      `Specializing in ${sk} to deliver reliable production platform.`,
+      `Specializes in ${sk} to deliver reliable production platforms.`,
+    ],
+    (p, r, sk, proj) => [
+      `${p.role} bringing ${p.years} years experiance across ${r.company}.`,
+      `${p.role} bringing ${p.years} years of experience across ${r.company}.`,
+    ],
+    (p, r, sk, proj) => [
+      `Served as ${r.title} at ${r.company}, where led the developement of core platforms.`,
+      `Served as ${r.title} at ${r.company}, leading the development of core platforms.`,
+    ],
+    (p, r, sk, proj) => [
+      `Responsible for build and managment of scalable ${sk} services at ${r.company}.`,
+      `Responsible for building and managing scalable ${sk} services at ${r.company}.`,
+    ],
+    (p, r, sk, proj) => [
+      `Proven track record in system architecure, ${sk} and cross-functional delivery`,
+      `Proven track record in system architecture, ${sk}, and cross-functional delivery.`,
+    ],
+    (p, r, sk, proj) => [
+      `Author of developer tools such as ${proj}, focusing on performance and maintainablity.`,
+      `Author of developer tools such as ${proj}, focusing on performance and maintainability.`,
+    ],
+    (p, r, sk, proj) => [
+      `Worked closely with product team to ship ${sk} features on time`,
+      `Worked closely with the product team to ship ${sk} features on time.`,
+    ],
+    // Identity / already-correct sentences so the LoRA learns NOT to rewrite clean sentences
+    (p, r, sk, proj) => [
+      `${p.role} with ${p.years} years of experience across ${r.company}.`,
+      `${p.role} with ${p.years} years of experience across ${r.company}.`,
+    ],
+    (p, r, sk, proj) => [
+      `Creator of open-source tooling including ${proj}.`,
+      `Creator of open-source tooling including ${proj}.`,
+    ],
+  ];
+
+  for (let i = 0; i < 650; i++) {
     const p = PERSONAS[i % PERSONAS.length];
     const r = pick(p.roles);
-    const sk = sample(p.skills, 4).join(", ");
-    const injected = intros[i % intros.length](p, r, sk);
-    const fixed = outputs[i % outputs.length](p, r, sk);
+    const sk = sample(p.skills, 3).join(", ");
+    const proj = p.projects.length ? p.projects.map((x) => x.name).join(", ") : `${r.company} Core`;
+    const [bad, good] = typoPairs[i % typoPairs.length](p, r, sk, proj);
     rows.push({
       messages: [
         { role: "system", content: sys },
-        { role: "user", content: `${injected}\n\nCorrected:` },
-        { role: "assistant", content: fixed },
+        { role: "user", content: `Sentence: ${bad}\nCorrected:` },
+        { role: "assistant", content: good },
       ],
     });
   }

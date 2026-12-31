@@ -65,7 +65,7 @@ async function startPod(gpuTypeId = "NVIDIA GeForce RTX 4090", cloudType = "SECU
         cloudType,
         gpuCount: 1,
         volumeInGb: 0,
-        containerDiskInGb: 20,
+        containerDiskInGb: 60,
         minVcpuCount: 4,
         minMemoryInGb: 16,
         gpuTypeId,

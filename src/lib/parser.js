@@ -338,6 +338,8 @@ export function normalizeProfile(p = {}) {
     email: String(p.email || ""),
     phone: String(p.phone || ""),
     location: String(p.location || ""),
+    note: String(p.note || ""),
+    photo: String(p.photo || ""),
     links: Array.isArray(p.links) ? p.links : [],
     summary: String(p.summary || ""),
     skills: Array.isArray(p.skills) ? Array.from(new Set(p.skills.map((s) => String(s).trim()).filter(Boolean))) : [],
@@ -347,6 +349,7 @@ export function normalizeProfile(p = {}) {
       company: String(e.company || ""),
       period: String(e.period || ""),
       bullets: Array.isArray(e.bullets) ? e.bullets.map((b) => String(b).trim()).filter(Boolean) : [],
+      note: String(e.note || ""),
     })) : [],
     projects: Array.isArray(p.projects) ? p.projects.map((pr, i) => ({
       id: pr.id || `proj-${i + 1}`,

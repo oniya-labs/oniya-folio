@@ -25,9 +25,44 @@ h1, h2, h3, h4, strong, b, .on-card-title {
 }
 
 .folio-shell {
-  min-height: 100vh;
+  min-height: calc(100dvh / var(--folio-zoom, 1));
   background: var(--on-bg);
   color: var(--on-fg);
+  transition: grid-template-columns 0.18s ease;
+}
+
+.folio-shell .on-sidebar {
+  height: calc(100dvh / var(--folio-zoom, 1));
+}
+
+.sidebar-collapse-footer {
+  position: sticky;
+  bottom: 0;
+  margin-top: auto;
+  flex-shrink: 0;
+  background: var(--on-surface);
+  z-index: 2;
+}
+
+.folio-shell.is-sidebar-collapsed {
+  grid-template-columns: 64px 1fr;
+}
+
+.folio-shell.is-sidebar-collapsed .on-sidebar {
+  padding: 16px 10px;
+  align-items: center;
+}
+
+@media (max-width: 768px) {
+  .folio-shell .on-sidebar {
+    height: auto;
+  }
+  .folio-shell.is-sidebar-collapsed {
+    grid-template-columns: 1fr;
+  }
+  .sidebar-collapse-footer {
+    display: none;
+  }
 }
 
 .folio-shell .on-main {
@@ -130,18 +165,56 @@ h1, h2, h3, h4, strong, b, .on-card-title {
   animation: none;
 }
 
+@page {
+  margin: 8mm 10mm;
+}
+@page slate {
+  margin: 0;
+}
 @media print {
+  html {
+    zoom: 1 !important;
+  }
   .no-print {
     display: none !important;
   }
   body, .folio-shell {
     background: #ffffff !important;
     color: #0f172a !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .folio-shell main,
+  .folio-shell .on-container,
+  .folio-shell .on-stack {
+    margin: 0 !important;
+    padding: 0 !important;
+    max-width: none !important;
+    width: 100% !important;
+    gap: 0 !important;
   }
   .resume-sheet {
     border: 0 !important;
     box-shadow: none !important;
     padding: 0 !important;
     margin: 0 !important;
+  }
+  .resume-section h2,
+  .resume-section h3,
+  .resume-section-experience .resume-editable > div:first-child {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+  .resume-section-education,
+  .resume-section-certifications,
+  .resume-section-languages,
+  .resume-section li {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .resume-section p,
+  .resume-section li {
+    orphans: 3;
+    widows: 3;
   }
 }

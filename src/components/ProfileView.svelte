@@ -1,6 +1,7 @@
 <script module>
   // Persists across tab switches within the same SPA session, but resets on page reload
   const sessionEnhancedMap = {};
+  const sessionUndoMap = {};
 </script>
 
 <script>
@@ -22,7 +23,9 @@
   let customInstruction = $state("");
   let enhanceFlavors = $state([]);
   let enhanceMode = $state("polish");
+  let minSentences = $state(0);
   let enhancedMap = $state({ ...sessionEnhancedMap });
+  let undoMap = $state({ ...sessionUndoMap });
   let enhanceErrorKey = $state("");
   let enhanceErrorMsg = $state("");
   let enhanceElapsed = $state(0);
@@ -36,6 +39,40 @@
     if (enhanceTimer) { clearInterval(enhanceTimer); enhanceTimer = null; }
     enhancingKey = "";
     enhanceStatus = null;
+  }
+
+  let photoInputEl = $state(null);
+
+  function handlePhotoUpload(e) {
+    const file = e.currentTarget?.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxSide = 480;
+        let { width, height } = img;
+        if (width > maxSide || height > maxSide) {
+          if (width >= height) {
+            height = Math.round((height * maxSide) / width);
+            width = maxSide;
+          } else {
+            width = Math.round((width * maxSide) / height);
+            height = maxSide;
+          }
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, width, height);
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.86);
+        profile = { ...profile, photo: dataUrl };
+      };
+      img.src = String(reader.result || "");
+    };
+    reader.readAsDataURL(file);
+    e.currentTarget.value = "";
   }
 
   let pendingEnhance = $state(null);
@@ -83,6 +120,7 @@
         flavor: enhanceFlavors,
         completeRewrite: enhanceMode === "rewrite",
         enhanceMode,
+        minSentences: sectionType === "summary" ? minSentences : 0,
         tone: aiSettings?.tone || "executive",
         tierId: aiSettings?.tierId || "mink-1.5b",
         backendPref: aiSettings?.backend || "gpu",
@@ -92,6 +130,22 @@
         },
       });
       if (enhanced && (!Array.isArray(enhanced) || enhanced.length > 0)) {
+        const snapshot =
+          sectionType === "summary"
+            ? { kind: "summary", value: profile.summary }
+            : sectionType === "headline"
+              ? { kind: "headline", value: profile.headline }
+              : sectionType === "exp"
+                ? { kind: "exp", id: sectionData?.id, value: [...(sectionData?.bullets || [])] }
+                : sectionType === "proj" && key.startsWith("exp-note-")
+                  ? { kind: "exp-note", id: sectionData?.id, value: sectionData?.description || "" }
+                  : sectionType === "proj"
+                    ? { kind: "proj", id: sectionData?.id, value: sectionData?.description || "" }
+                    : null;
+        if (snapshot) {
+          sessionUndoMap[key] = snapshot;
+          undoMap = { ...sessionUndoMap };
+        }
         applyResult(enhanced);
         onSaveProfile?.(profile);
         sessionEnhancedMap[key] = true;
@@ -109,6 +163,31 @@
     } finally {
       stopEnhance();
     }
+  }
+
+  function undoEnhance(key) {
+    const snap = sessionUndoMap[key];
+    if (!snap) return;
+    if (snap.kind === "summary") {
+      profile.summary = snap.value;
+    } else if (snap.kind === "headline") {
+      profile.headline = snap.value;
+    } else if (snap.kind === "exp") {
+      const job = (profile.experience || []).find((j) => j.id === snap.id);
+      if (job) job.bullets = [...snap.value];
+    } else if (snap.kind === "exp-note") {
+      const job = (profile.experience || []).find((j) => j.id === snap.id);
+      if (job) job.note = snap.value;
+    } else if (snap.kind === "proj") {
+      const proj = (profile.projects || []).find((p) => p.id === snap.id);
+      if (proj) proj.description = snap.value;
+    }
+    delete sessionUndoMap[key];
+    delete sessionEnhancedMap[key];
+    undoMap = { ...sessionUndoMap };
+    enhancedMap = { ...sessionEnhancedMap };
+    onSaveProfile?.(profile);
+    notifyStatus("Restored previous text");
   }
 
   function autoGrow(node, _value) {
@@ -213,7 +292,7 @@
 
   let addModalKind = $state(null);
   let addModalValue = $state("");
-  let draftRole = $state({ title: "", company: "", period: "", bullets: "" });
+  let draftRole = $state({ title: "", company: "", period: "", bullets: "", note: "" });
   let draftEdu = $state({ degree: "", school: "", period: "" });
   let draftProj = $state({ name: "", group: "Selected Projects", description: "" });
   let addDialogEl = $state(null);
@@ -222,7 +301,7 @@
   async function openAddModal(kind) {
     addModalKind = kind;
     addModalValue = "";
-    draftRole = { title: "", company: "", period: "", bullets: "" };
+    draftRole = { title: "", company: "", period: "", bullets: "", note: "" };
     draftEdu = { degree: "", school: "", period: "" };
     draftProj = { name: "", group: "Selected Projects", description: "" };
     addDialogEl?.showModal();
@@ -245,7 +324,7 @@
         ...profile,
         experience: [
           ...profile.experience,
-          { id: `exp-${Date.now()}`, title: draftRole.title.trim(), company: draftRole.company.trim(), period: draftRole.period.trim(), bullets },
+          { id: `exp-${Date.now()}`, title: draftRole.title.trim(), company: draftRole.company.trim(), period: draftRole.period.trim(), bullets, note: draftRole.note.trim() },
         ],
       };
       onSaveProfile?.(profile);
@@ -388,6 +467,43 @@
 
   <div class="on-card">
     <h3 class="on-card-title" style="margin-bottom:12px">Profile &amp; Summary</h3>
+    <div style="display:flex;align-items:center;gap:14px;margin-bottom:14px;padding-bottom:14px;border-bottom:1px solid var(--on-border)">
+      <div style="width:56px;height:56px;border-radius:10px;overflow:hidden;border:1px solid var(--on-border);background:var(--on-surface-muted);display:flex;align-items:center;justify-content:center;flex-shrink:0">
+        {#if profile.photo}
+          <img src={profile.photo} alt={profile.name || "Profile photo"} style="width:100%;height:100%;object-fit:cover" />
+        {:else}
+          <i class="on-icon on-icon-user" style="--on-icon-size:22px;color:var(--on-fg-muted)" aria-hidden="true"></i>
+        {/if}
+      </div>
+      <div style="display:flex;flex-direction:column;gap:4px">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <input
+            type="file"
+            accept="image/*"
+            bind:this={photoInputEl}
+            onchange={handlePhotoUpload}
+            style="display:none"
+          />
+          <button type="button" class="on-btn" data-variant="outline" data-size="sm" onclick={() => photoInputEl?.click()}>
+            <i class="on-icon on-icon-upload" style="--on-icon-size:13px" aria-hidden="true"></i>
+            {profile.photo ? "Change Photo" : "Upload Photo"}
+          </button>
+          {#if profile.photo}
+            <button
+              type="button"
+              class="on-btn"
+              data-variant="ghost"
+              data-size="sm"
+              style="color:var(--on-danger,#dc2626)"
+              onclick={() => (profile = { ...profile, photo: "" })}
+            >
+              Remove
+            </button>
+          {/if}
+        </div>
+        <span style="font-size:12px;color:var(--on-fg-muted)">Optional — shown on Slate Sidebar, Atelier &amp; Metro Clean templates.</span>
+      </div>
+    </div>
     <div class="on-grid-2">
       <div class="on-field">
         <label class="on-label" for="p-name">Full Name</label>
@@ -431,10 +547,25 @@
       </div>
     </div>
     <div class="on-field" style="margin-top:12px">
+      <label class="on-label" for="p-note">Note <span style="font-weight:400;color:var(--on-fg-muted)">(optional — shown in resume header)</span></label>
+      <input id="p-note" class="on-input" bind:value={profile.note} placeholder="e.g. Open to remote / relocation · Available immediately · Visa sponsorship not required" />
+    </div>
+    <div class="on-field" style="margin-top:12px">
       <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
         <label class="on-label" for="p-sum" style="margin:0">Summary</label>
         {#if enhancedMap["summary"]}
           <span class="on-badge" style="font-size:11px;display:inline-flex;align-items:center;gap:4px;color:var(--on-success,#15803d);border-color:color-mix(in srgb, var(--on-success,#15803d) 30%, var(--on-border))">Updated <i class="on-icon on-icon-check" style="--on-icon-size:12px" aria-hidden="true"></i></span>
+          {#if undoMap["summary"]}
+            <button
+              type="button"
+              class="on-badge"
+              style="font-size:11px;display:inline-flex;align-items:center;gap:4px;cursor:pointer;background:color-mix(in srgb, var(--on-danger,#dc2626) 8%, transparent);color:var(--on-danger,#dc2626);border-color:color-mix(in srgb, var(--on-danger,#dc2626) 35%, var(--on-border))"
+              title="Click to undo this AI update"
+              onclick={() => undoEnhance("summary")}
+            >
+              Undo
+            </button>
+          {/if}
         {/if}
       </div>
       <div style="position:relative">
@@ -523,6 +654,17 @@
                 <label class="on-label" for={`exp-b-${idx}`} style="margin:0">Bullets (one per line)</label>
                 {#if enhancedMap[`exp-${job.id}`]}
                   <span class="on-badge" style="font-size:11px;display:inline-flex;align-items:center;gap:4px;color:var(--on-success,#15803d);border-color:color-mix(in srgb, var(--on-success,#15803d) 30%, var(--on-border))">Updated <i class="on-icon on-icon-check" style="--on-icon-size:12px" aria-hidden="true"></i></span>
+                  {#if undoMap[`exp-${job.id}`]}
+                    <button
+                      type="button"
+                      class="on-badge"
+                      style="font-size:11px;display:inline-flex;align-items:center;gap:4px;cursor:pointer;background:color-mix(in srgb, var(--on-danger,#dc2626) 8%, transparent);color:var(--on-danger,#dc2626);border-color:color-mix(in srgb, var(--on-danger,#dc2626) 35%, var(--on-border))"
+                      title="Click to undo this AI update"
+                      onclick={() => undoEnhance(`exp-${job.id}`)}
+                    >
+                      Undo
+                    </button>
+                  {/if}
                 {/if}
               </div>
               <div style="position:relative">
@@ -541,7 +683,7 @@
                   data-size="sm"
                   title={enhancingKey === `exp-${job.id}` ? "Enhancing..." : "Enhance Bullets with Mink"}
                   aria-label="Enhance Bullets with Mink"
-                  disabled={Boolean(enhancingKey) || !(job.bullets || []).length}
+                  disabled={Boolean(enhancingKey)}
                   style="position:absolute;right:14px;top:6px;width:28px;height:28px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:var(--on-accent)"
                   onclick={() =>
                     openEnhanceModal(
@@ -568,6 +710,67 @@
                 </button>
               </div>
               {#if enhanceErrorKey === `exp-${job.id}` && enhanceErrorMsg}
+                <p style="margin:6px 0 0;font-size:12px;color:var(--on-danger,#dc2626)">{enhanceErrorMsg}</p>
+              {/if}
+            </div>
+            <div class="on-field" style="margin-top:8px">
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
+                <label class="on-label" for={`exp-n-${idx}`} style="margin:0">Note (optional)</label>
+                {#if enhancedMap[`exp-note-${job.id}`]}
+                  <span class="on-badge" style="font-size:11px;display:inline-flex;align-items:center;gap:4px;color:var(--on-success,#15803d);border-color:color-mix(in srgb, var(--on-success,#15803d) 30%, var(--on-border))">Updated <i class="on-icon on-icon-check" style="--on-icon-size:12px" aria-hidden="true"></i></span>
+                  {#if undoMap[`exp-note-${job.id}`]}
+                    <button
+                      type="button"
+                      class="on-badge"
+                      style="font-size:11px;display:inline-flex;align-items:center;gap:4px;cursor:pointer;background:color-mix(in srgb, var(--on-danger,#dc2626) 8%, transparent);color:var(--on-danger,#dc2626);border-color:color-mix(in srgb, var(--on-danger,#dc2626) 35%, var(--on-border))"
+                      title="Click to undo this AI update"
+                      onclick={() => undoEnhance(`exp-note-${job.id}`)}
+                    >
+                      Undo
+                    </button>
+                  {/if}
+                {/if}
+              </div>
+              <div style="position:relative">
+                <textarea
+                  id={`exp-n-${idx}`}
+                  class={["on-textarea", enhancingKey === `exp-note-${job.id}` && "mink-field-active"]}
+                  style="width:100%;padding-right:44px"
+                  rows="2"
+                  bind:value={job.note}
+                  placeholder="Optional paragraph shown below the bullet points without a bullet..."
+                ></textarea>
+                <button
+                  type="button"
+                  class="on-btn"
+                  data-variant="ghost"
+                  data-size="sm"
+                  title={enhancingKey === `exp-note-${job.id}` ? "Enhancing..." : "Enhance Note with Mink"}
+                  aria-label="Enhance Note with Mink"
+                  disabled={Boolean(enhancingKey)}
+                  style="position:absolute;right:14px;top:6px;width:28px;height:28px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:var(--on-accent)"
+                  onclick={() =>
+                    openEnhanceModal(
+                      `exp-note-${job.id}`,
+                      "proj",
+                      { id: job.id, name: `${job.title || "Role"}${job.company ? ` at ${job.company}` : ""}`, description: job.note || "" },
+                      (text) => {
+                        const nextNote = Array.isArray(text) ? text.join(" ") : String(text || "").trim();
+                        if (nextNote) {
+                          profile = {
+                            ...profile,
+                            experience: profile.experience.map((item, i) =>
+                              i === idx ? { ...item, note: nextNote } : item
+                            ),
+                          };
+                        }
+                      }
+                    )}
+                >
+                  <i class="on-icon on-icon-sparkles" style="--on-icon-size:14px" aria-hidden="true"></i>
+                </button>
+              </div>
+              {#if enhanceErrorKey === `exp-note-${job.id}` && enhanceErrorMsg}
                 <p style="margin:6px 0 0;font-size:12px;color:var(--on-danger,#dc2626)">{enhanceErrorMsg}</p>
               {/if}
             </div>
@@ -637,6 +840,17 @@
                 <label class="on-label" for={`proj-d-${idx}`} style="margin:0">Description</label>
                 {#if enhancedMap[`proj-${proj.id}`]}
                   <span class="on-badge" style="font-size:11px;display:inline-flex;align-items:center;gap:4px;color:var(--on-success,#15803d);border-color:color-mix(in srgb, var(--on-success,#15803d) 30%, var(--on-border))">Updated <i class="on-icon on-icon-check" style="--on-icon-size:12px" aria-hidden="true"></i></span>
+                  {#if undoMap[`proj-${proj.id}`]}
+                    <button
+                      type="button"
+                      class="on-badge"
+                      style="font-size:11px;display:inline-flex;align-items:center;gap:4px;cursor:pointer;background:color-mix(in srgb, var(--on-danger,#dc2626) 8%, transparent);color:var(--on-danger,#dc2626);border-color:color-mix(in srgb, var(--on-danger,#dc2626) 35%, var(--on-border))"
+                      title="Click to undo this AI update"
+                      onclick={() => undoEnhance(`proj-${proj.id}`)}
+                    >
+                      Undo
+                    </button>
+                  {/if}
                 {/if}
               </div>
               <div style="position:relative">
@@ -655,7 +869,7 @@
                   data-size="sm"
                   title={enhancingKey === `proj-${proj.id}` ? "Enhancing..." : "Enhance Project with Mink"}
                   aria-label="Enhance Project with Mink"
-                  disabled={Boolean(enhancingKey) || !(proj.description || "").trim()}
+                  disabled={Boolean(enhancingKey)}
                   style="position:absolute;right:14px;top:6px;width:28px;height:28px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:6px;color:var(--on-accent)"
                   onclick={() =>
                     openEnhanceModal(
@@ -823,6 +1037,10 @@
           <label class="on-label" for="add-role-bullets">Bullets (one per line)</label>
           <textarea id="add-role-bullets" class="on-textarea" rows="4" bind:value={draftRole.bullets} placeholder="Led architecture for..."></textarea>
         </div>
+        <div class="on-field">
+          <label class="on-label" for="add-role-note">Note (optional)</label>
+          <textarea id="add-role-note" class="on-textarea" rows="2" bind:value={draftRole.note} placeholder="Optional paragraph shown below the bullet points without a bullet..."></textarea>
+        </div>
       {:else if addModalKind === "education"}
         <div class="on-field">
           <label class="on-label" for="add-edu-degree">Degree / Program</label>
@@ -926,14 +1144,15 @@
     </div>
     <div class="on-field" style="display:flex;flex-direction:column;gap:8px;padding:4px 0">
       <label class="on-label" for="enhance-custom-prompt" style="margin:0">Custom prompt (optional)</label>
-      <input
+      <textarea
         id="enhance-custom-prompt"
         bind:this={enhanceInputEl}
-        class="on-input"
-        style="height:40px;padding:0 12px"
+        class="on-textarea"
+        rows="3"
+        style="min-height:76px;padding:10px 12px;resize:vertical"
         bind:value={customInstruction}
         placeholder="e.g. add Rust, leadership, quantify impact..."
-      />
+      ></textarea>
       <p class="on-card-desc" style="margin:2px 0 0;font-size:12px">Leave blank to enhance with default executive polish.</p>
       <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">
         {#each MINK_FLAVORS as fl}
@@ -964,6 +1183,37 @@
           <span>Complete rewrite (ignore current text in this field)</span>
         </label>
       </div>
+      {#if pendingEnhance?.sectionType === "summary"}
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px;padding-top:10px;border-top:1px solid var(--on-border)">
+          <span style="font-size:12.5px;color:var(--on-fg-muted)">Minimum sentences</span>
+          <div style="display:flex;align-items:center;gap:6px">
+            {#each [{ v: 0, label: "Auto" }, { v: 2, label: "2+" }, { v: 3, label: "3+" }, { v: 4, label: "4+" }] as opt}
+              <button
+                type="button"
+                class="on-btn"
+                data-variant={minSentences === opt.v ? "primary" : "ghost"}
+                style="height:26px;padding:0 10px;font-size:12px;border-radius:999px"
+                onclick={() => (minSentences = opt.v)}
+              >
+                {opt.label}
+              </button>
+            {/each}
+            <input
+              type="number"
+              min="1"
+              max="10"
+              class="on-input"
+              style="width:68px;height:26px;padding:0 8px;font-size:12px;text-align:center"
+              placeholder="Custom"
+              value={minSentences > 0 ? minSentences : ""}
+              oninput={(e) => {
+                const n = parseInt(e.currentTarget.value, 10);
+                minSentences = Number.isFinite(n) && n >= 1 ? Math.min(10, n) : 0;
+              }}
+            />
+          </div>
+        </div>
+      {/if}
     </div>
     <div style="display:flex;justify-content:flex-end;align-items:center;gap:12px;padding-top:14px;border-top:1px solid var(--on-border)">
       <button type="button" class="on-btn" data-variant="ghost" style="min-width:88px" onclick={closeEnhanceModal}>

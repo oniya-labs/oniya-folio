@@ -44,10 +44,10 @@ from transformers import AutoModelForCausalLM, AutoTokenizer, Trainer, TrainingA
 
 BASE_MODEL = "Qwen/Qwen2.5-0.5B-Instruct"
 ADAPTERS = [
-    ("resume-summary-lora", "resume-summary-lora.jsonl", 3, 448, 16, 32),
+    ("resume-summary-lora", "resume-summary-lora.jsonl", 2, 448, 8, 16),
     ("resume-headline-lora", "resume-headline-lora.jsonl", 3, 384, 16, 32),
     ("resume-score-lora", "resume-score-lora.jsonl", 3, 512, 16, 32),
-    ("resume-bullets-lora", "resume-bullets-lora.jsonl", 3, 384, 16, 32),
+    ("resume-bullets-lora", "resume-bullets-lora.jsonl", 2, 384, 8, 16),
     ("resume-weave-lora", "resume-weave-lora.jsonl", 3, 384, 8, 16),
     ("resume-skills-lora", "resume-skills-lora.jsonl", 3, 256, 8, 16),
     ("resume-prose-lora", "resume-prose-lora.jsonl", 5, 384, 8, 16),
