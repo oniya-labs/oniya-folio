@@ -15,7 +15,7 @@ let loadedTier = _hmr.loadedTier;
 
 export const MINK_TIERS = [
   { id: "mink-1.5b", label: "Mink S (0.5B)", desc: "Local 0.5B model on WebGPU / WASM SIMD" },
-  { id: "rhino-qa", label: "Rhino QA (Qwen3-1.7B)", desc: "1.7B writing & reasoning model on WebGPU (~1.1 GB, no LoRA)" },
+  { id: "rhino-qa", label: "Rhino Lead (Qwen3-1.7B)", desc: "1.7B general & writing model on WebGPU (~1.1 GB, no LoRA)" },
 ];
 
 export const MINK_FLAVORS = [
@@ -71,21 +71,21 @@ export async function ensureMinkEngine(backendPref = "gpu") {
     return { ...entry, artifacts: arts };
   });
 
-  // Expose standalone single-artifact Rhino QA (Qwen3-1.7B) so selecting it only pulls 1.1 GB instead of the full 13-role herd.
+  // Expose standalone single-artifact Rhino Lead (Qwen3-1.7B) so selecting it only pulls 1.1 GB instead of the full 13-role herd.
   const rhinoBase = sdk.DEFAULT_WEB_CATALOG.find((e) => e.id === "rhino");
-  const rhinoQaArt = rhinoBase?.artifacts?.find((a) => a.filename.includes("rhino-qa-1.7b"));
-  if (rhinoQaArt && !catalog.some((e) => e.id === "rhino-qa")) {
+  const rhinoLeadArt = rhinoBase?.artifacts?.find((a) => a.filename.includes("rhino-lead-1.7b"));
+  if (rhinoLeadArt && !catalog.some((e) => e.id === "rhino-qa")) {
     catalog.push({
       id: "rhino-qa",
-      name: "Rhino QA (Qwen3-1.7B)",
+      name: "Rhino Lead (Qwen3-1.7B)",
       family: "rhino",
       approxSizeMb: 1100,
       recommendedRamMb: 2000,
       webCompatible: true,
       mobileCompatible: true,
       preferredWebBackend: "webgpu",
-      description: "Standalone Qwen3-1.7B writing, summary, and cover letter model.",
-      artifacts: [rhinoQaArt],
+      description: "Standalone Qwen3-1.7B model for resume tailoring, summaries, and cover letters.",
+      artifacts: [rhinoLeadArt],
     });
   }
 
