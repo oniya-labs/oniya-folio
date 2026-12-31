@@ -178,6 +178,18 @@ h1, h2, h3, h4, strong, b, .on-card-title {
   .no-print {
     display: none !important;
   }
+  :root,
+  [data-theme="dark"],
+  .folio-shell,
+  .resume-sheet {
+    --on-bg: #ffffff;
+    --on-surface: #ffffff;
+    --on-surface-muted: #f8fafc;
+    --on-fg: #0f172a;
+    --on-fg-muted: #475569;
+    --on-border: #cbd5e1;
+    color-scheme: light !important;
+  }
   body, .folio-shell {
     background: #ffffff !important;
     color: #0f172a !important;
@@ -194,6 +206,8 @@ h1, h2, h3, h4, strong, b, .on-card-title {
     gap: 0 !important;
   }
   .resume-sheet {
+    background: #ffffff !important;
+    color: #0f172a !important;
     border: 0 !important;
     box-shadow: none !important;
     padding: 0 !important;
