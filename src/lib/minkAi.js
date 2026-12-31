@@ -1373,13 +1373,19 @@ Message:`;
   }
 
   const isFullCover = coverLength === "full";
-  return `Candidate: ${profile?.name || "Candidate"} (${String(profile?.headline || "").split("|")[0].trim()})
+  const senderName = profile?.name || "the candidate";
+  const salutation = company ? `Dear ${company} Hiring Team,` : "Dear Hiring Team,";
+  return `Candidate: ${senderName} (${String(profile?.headline || "").split("|")[0].trim()})
 Target Role: ${roleTitle}${company ? ` at ${company}` : ""}
 Matched Skills: ${matched || "None"}
 Target JD Skills: ${targetSkills || "None"}
 ${reqs ? `Key JD Requirements: ${reqs}\n` : ""}${shortSummary ? `Candidate Summary: ${shortSummary}\n` : ""}${expDigest ? `Recent Experience:\n- ${expDigest}\n` : ""}Tone: ${tone || "executive"}${extraBlock}
 
-Task: Write a ${isFullCover ? "complete, formal 4-paragraph cover letter (280-360 words)" : "concise 2-3 paragraph cover letter (150-210 words)"} in plain text (greeting, focused body paragraphs connecting the candidate's real experience and matched skills to the target role requirements, and a professional closing signed ${profile?.name || "the candidate"}). Never invent employers, degrees, or metrics, never use markdown bold, and never use placeholder brackets like [Company] or [Date].
+Task: Write a ${isFullCover ? "complete, formal 4-paragraph cover letter (280-360 words)" : "concise 2-3 paragraph cover letter (150-210 words)"} in plain text:
+- Start with "${salutation}" (never use bracket placeholders like [Employer Name] or [Company]).
+- Paragraph 1: Express interest in ${roleTitle}${company ? ` at ${company}` : ""} and summarize career scope.
+- Paragraph 2: Highlight concrete leadership and delivery achievements from Recent Experience without repeating phrases or inventing acronym expansions.
+${isFullCover ? "- Paragraph 3: Connect Matched Skills and technical depth to Key JD Requirements using varied, natural phrasing.\n" : ""}- Close with a brief thank-you and sign off as "${senderName}".
 
 Cover Letter:`;
 }
@@ -1434,7 +1440,7 @@ export async function generateOutreachWithMink({
     {
       maxTokens,
       temperature: 0.35,
-      repeatPenalty: 1.15,
+      repeatPenalty: 1.22,
       think: false,
       useWeb: false,
       useMemory: false,
