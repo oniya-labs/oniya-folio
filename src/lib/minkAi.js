@@ -1329,18 +1329,20 @@ export function buildOutreachPrompt({
     .split("|")[0]
     .trim();
   const company = String(jd?.company || "").trim();
-  const targetSkills = (jd?.allSkills || []).slice(0, 8).join(", ");
-  const matched = (matchedSkills.length ? matchedSkills : (profile?.skills || [])).slice(0, 8).join(", ");
-  const reqs = (jd?.requirements || []).slice(0, 4).join(" | ");
+  const targetSkills = (jd?.allSkills || []).slice(0, 6).join(", ");
+  const matched = (matchedSkills.length ? matchedSkills : (profile?.skills || [])).slice(0, 6).join(", ");
+  const reqs = (jd?.requirements || []).slice(0, 3).map((r) => String(r).slice(0, 120)).join(" | ");
   const expDigest = (profile?.experience || [])
-    .slice(0, 3)
+    .slice(0, kind === "kudos" ? 2 : 3)
     .map((e) => {
       const head = [e.title, e.company].filter(Boolean).join(" at ");
-      const b = (e.bullets || []).slice(0, 2).join(" ");
+      if (kind === "kudos") return head;
+      const b = (e.bullets || []).slice(0, 1).join(" ").slice(0, 140);
       return [head, b].filter(Boolean).join(": ");
     })
     .filter(Boolean)
-    .join("\n- ");
+    .join(kind === "kudos" ? ", " : "\n- ");
+  const shortSummary = String(profile?.summary || "").trim().slice(0, 260);
 
   const flavorList = Array.isArray(flavor) ? flavor : [];
   const flavorHints = flavorList
@@ -1373,7 +1375,7 @@ Message:`;
 Target Role: ${roleTitle}${company ? ` at ${company}` : ""}
 Matched Skills: ${matched || "None"}
 Target JD Skills: ${targetSkills || "None"}
-${reqs ? `Key JD Requirements: ${reqs}\n` : ""}${profile?.summary ? `Candidate Summary: ${profile.summary}\n` : ""}${expDigest ? `Recent Experience:\n- ${expDigest}\n` : ""}Tone: ${tone || "executive"}${extraBlock}
+${reqs ? `Key JD Requirements: ${reqs}\n` : ""}${shortSummary ? `Candidate Summary: ${shortSummary}\n` : ""}${expDigest ? `Recent Experience:\n- ${expDigest}\n` : ""}Tone: ${tone || "executive"}${extraBlock}
 
 Task: Write a ${isFullCover ? "complete, formal 4-paragraph cover letter (280-360 words)" : "concise 2-3 paragraph cover letter (150-210 words)"} in plain text (greeting, focused body paragraphs connecting the candidate's real experience and matched skills to the target role requirements, and a professional closing signed ${profile?.name || "the candidate"}). Never invent employers, degrees, or metrics, never use markdown bold, and never use placeholder brackets like [Company] or [Date].
 
