@@ -1381,7 +1381,7 @@ Matched Skills: ${matched || "None"}
 Target JD Skills: ${targetSkills || "None"}
 ${reqs ? `Key JD Requirements: ${reqs}\n` : ""}${shortSummary ? `Background: ${shortSummary}\n` : ""}${expDigest ? `Experience Notes: ${expDigest.replace(/\n-\s*/g, "; ")}\n` : ""}Tone: ${tone || "executive"}${extraBlock}
 
-Task: Write a ${isFullCover ? "complete, formal 4-paragraph cover letter (280-360 words)" : "concise 2-3 paragraph cover letter (150-210 words)"} in flowing plain-text prose only (no bullet points, no section labels like "Technical Skills:" or "Recent Experience:", no bracket placeholders). Open with "${salutation}", connect the candidate's real leadership, achievements from Experience Notes, and Matched Skills to ${roleTitle}${company ? ` at ${company}` : ""}, and close professionally signed "${senderName}".
+Task: Write a ${isFullCover ? "complete, formal 4-paragraph cover letter (260-340 words)" : "concise 2-3 paragraph cover letter (150-210 words)"} in flowing plain-text prose only (no bullet points, no section headings, no bracket placeholders, no invented acronym expansions). Open with "${salutation}", connect the candidate's real leadership, achievements from Experience Notes, and Matched Skills to ${roleTitle}${company ? ` at ${company}` : ""} with varied natural phrasing, and end with "Sincerely,\n${senderName}".
 
 Cover Letter:`;
 }
@@ -1402,7 +1402,7 @@ export async function generateOutreachWithMink({
   onProgress,
   onToken,
 }) {
-  await pullAndLoadMink(tierId, backendPref, onProgress, "tone");
+  await pullAndLoadMink(tierId, backendPref, onProgress, "none");
   const eng = await ensureMinkEngine(backendPref);
   const prompt = buildOutreachPrompt({
     kind,
