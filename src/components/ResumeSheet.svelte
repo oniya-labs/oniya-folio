@@ -2276,7 +2276,18 @@
     color: var(--on-fg);
     border-bottom: 1px solid var(--on-border);
     padding-bottom: 5px;
-    margin-bottom: 10px;
+    margin-bottom: 12px;
+  }
+  .resume-sheet[data-template="atelier"] .resume-section-experience .on-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .resume-sheet[data-template="atelier"] .resume-section-experience .resume-editable > div:first-child {
+    margin-bottom: 5px;
+  }
+  .resume-sheet[data-template="atelier"] .resume-section-experience p {
+    line-height: 1.52;
   }
   .resume-sheet[data-template="atelier"] .resume-section-skills ul {
     font-size: 12px;
