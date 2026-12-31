@@ -545,7 +545,7 @@
         {#if !sidebarCollapsed}
           Applications
           {#if applications.length > 0}
-            <span class="on-badge" style="margin-left:auto;font-size:11px;line-height:1;padding:2px 7px">{applications.length}</span>
+            <span class="on-badge" style="margin-left:auto;display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 5px;border-radius:999px;font-size:11px;line-height:1">{applications.length}</span>
           {/if}
         {/if}
       </a>
@@ -568,7 +568,7 @@
         <div style="display:flex;align-items:center;justify-content:space-between;gap:6px">
           <div style="display:flex;align-items:center;gap:6px">
             <span style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:var(--on-fg-muted)">Profiles</span>
-            <span class="on-badge" style="font-size:10.5px;line-height:1;padding:2px 6px">{profiles.length}</span>
+            <span class="on-badge" style="display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;font-size:10.5px;line-height:1">{profiles.length}</span>
           </div>
           <button
             type="button"
