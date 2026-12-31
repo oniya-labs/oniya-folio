@@ -1334,15 +1334,15 @@ export function buildOutreachPrompt({
   const reqs = (jd?.requirements || []).slice(0, 3).map((r) => String(r).slice(0, 120)).join(" | ");
   const expDigest = (profile?.experience || [])
     .slice(0, kind === "kudos" ? 2 : 3)
-    .map((e) => {
+    .map((e, idx) => {
       const head = [e.title, e.company].filter(Boolean).join(" at ");
       if (kind === "kudos") return head;
-      const b = (e.bullets || []).slice(0, 1).join(" ").slice(0, 140);
-      return [head, b].filter(Boolean).join(": ");
+      const b = (e.bullets || []).slice(0, 1).join(" ").slice(0, 160);
+      return `${idx + 1}. ${head}${b ? ` — ${b}` : ""}`;
     })
     .filter(Boolean)
-    .join(kind === "kudos" ? ", " : "\n- ");
-  const shortSummary = String(profile?.summary || "").trim().slice(0, 260);
+    .join(kind === "kudos" ? ", " : "\n");
+  const shortSummary = String(profile?.summary || "").trim().slice(0, 220);
 
   const flavorList = Array.isArray(flavor) ? flavor : [];
   const flavorHints = flavorList
@@ -1379,9 +1379,11 @@ Message:`;
 Target Role: ${roleTitle}${company ? ` at ${company}` : ""}
 Matched Skills: ${matched || "None"}
 Target JD Skills: ${targetSkills || "None"}
-${reqs ? `Key JD Requirements: ${reqs}\n` : ""}${shortSummary ? `Background: ${shortSummary}\n` : ""}${expDigest ? `Experience Notes: ${expDigest.replace(/\n-\s*/g, "; ")}\n` : ""}Tone: ${tone || "executive"}${extraBlock}
+${reqs ? `Key JD Requirements: ${reqs}\n` : ""}${shortSummary ? `Background: ${shortSummary}\n` : ""}${expDigest ? `Verified Roles (keep each title and project strictly tied to its exact company):\n${expDigest}\n` : ""}Tone: ${tone || "executive"}${extraBlock}
 
-Task: Write a ${isFullCover ? "complete 3-paragraph cover letter (180-240 words)" : "concise 2-paragraph cover letter (120-160 words)"} in flowing plain-text prose only (no bullet points, no section headings, no bracket placeholders, no invented degrees or universities, and never claim to already work at ${company || "the target company"}). Open with "${salutation}", connect only the real roles from Experience Notes and Matched Skills to ${roleTitle}${company ? ` at ${company}` : ""}, and end with "Sincerely,\n${senderName}".
+Task: Write a ${isFullCover ? "complete 3-paragraph cover letter (180-230 words)" : "concise 2-paragraph cover letter (120-160 words)"} in flowing plain-text prose only (no bullet points, no section headings, no bracket placeholders, no invented degrees or universities). Keep each title and achievement strictly paired with its exact company from Verified Roles, and never imply ${senderName} already works at ${company || "the target company"}. Open with "${salutation}", connect the verified roles and Matched Skills to ${roleTitle}${company ? ` at ${company}` : ""}, and end with a complete closing paragraph followed by:
+Sincerely,
+${senderName}
 
 Cover Letter:`;
 }
@@ -1419,9 +1421,9 @@ export async function generateOutreachWithMink({
   const systemPrompt =
     kind === "kudos"
       ? "You are writing an outreach note FROM the candidate TO a recruiter or hiring manager. Always greet the hiring team (never greet the candidate's own name), write in first person as the candidate, sign with the candidate's real name, and never invent facts or bracket placeholders."
-      : "You are Mink, a precise cover letter writer. Write clear, tailored, plain-text cover letters using ONLY the employers, roles, and skills listed in the prompt. Never invent degrees, universities, or metrics, never claim to already work at the target company, and never use placeholder brackets.";
+      : "You are Mink, a precise cover letter writer. Write clear, tailored, plain-text cover letters using ONLY the employers, titles, projects, and skills listed in the prompt. Never mix roles or projects between companies, never invent degrees or metrics, never claim to already work at the target company, and always finish with Sincerely and the candidate's name.";
 
-  const maxTokens = kind === "kudos" ? 180 : coverLength === "full" ? 480 : 300;
+  const maxTokens = kind === "kudos" ? 200 : coverLength === "full" ? 650 : 380;
   let fullText = "";
   let tokenCount = 0;
   onProgress?.({
