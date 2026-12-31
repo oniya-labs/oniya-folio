@@ -1,5 +1,5 @@
 <script>
-  import { generateOutreachWithMink, MINK_FLAVORS } from "../lib/minkAi.js";
+  import { generateOutreachWithMink, MINK_FLAVORS, minkDisplayName } from "../lib/minkAi.js";
 
   let {
     profile,
@@ -71,7 +71,7 @@
     status = {
       stage: "loading",
       pct: 0,
-      label: `Preparing ${aiSettings?.tierId || "mink-1.5b"}...`,
+      label: `Preparing ${minkDisplayName(aiSettings?.tierId)}...`,
       preview: "",
     };
 

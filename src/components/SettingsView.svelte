@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import {
     MINK_TIERS,
+    minkDisplayName,
     getMinkStatus,
     pullAndLoadMink,
     clearMinkCache,
@@ -66,7 +67,7 @@
 
   async function handleLoadMink() {
     minkBusy = true;
-    minkProgress = { stage: "downloading", pct: 0, label: `Preparing ${aiSettings.tierId}...` };
+    minkProgress = { stage: "downloading", pct: 0, label: `Preparing ${minkDisplayName(aiSettings.tierId)}...` };
     try {
       await pullAndLoadMink(aiSettings.tierId, aiSettings.backend, (p) => {
         minkProgress = p;
