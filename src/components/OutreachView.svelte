@@ -21,6 +21,7 @@
   let matchedSkills = $derived(beforeScore?.matchedSkills || []);
   let hasJd = $derived(Boolean(jd?.rawText?.trim() || jd?.title));
   let showPdfPreview = $state(false);
+  let showCoverExportMenu = $state(false);
   let formattedDate = new Date().toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
 
   let busyKind = $state("");
@@ -194,42 +195,87 @@
         {#if copiedKind === "cover"}
           <span class="on-badge" style="font-size:11.5px;color:var(--on-accent)">Copied</span>
         {/if}
-        <button
-          type="button"
-          class="on-btn"
-          data-variant="ghost"
-          data-size="sm"
-          style="height:30px;padding:0 10px;font-size:12px;display:inline-flex;align-items:center;gap:5px"
-          disabled={!coverLetter?.trim()}
-          onclick={() => copyText("cover", coverLetter)}
+        <div
+          style="position:relative"
+          {@attach (el) => {
+            const onDocClick = (e) => {
+              if (showCoverExportMenu && !el.contains(e.target)) showCoverExportMenu = false;
+            };
+            document.addEventListener("pointerdown", onDocClick);
+            return () => document.removeEventListener("pointerdown", onDocClick);
+          }}
         >
-          <i class="on-icon on-icon-copy" style="--on-icon-size:13px" aria-hidden="true"></i>
-          Copy
-        </button>
-        <button
-          type="button"
-          class="on-btn"
-          data-variant="ghost"
-          data-size="sm"
-          style="height:30px;padding:0 10px;font-size:12px;display:inline-flex;align-items:center;gap:5px"
-          disabled={!coverLetter?.trim()}
-          onclick={downloadCoverTxt}
-        >
-          <i class="on-icon on-icon-download" style="--on-icon-size:13px" aria-hidden="true"></i>
-          Export TXT
-        </button>
-        <button
-          type="button"
-          class="on-btn"
-          data-variant="outline"
-          data-size="sm"
-          style="height:30px;padding:0 10px;font-size:12px;display:inline-flex;align-items:center;gap:5px"
-          disabled={!coverLetter?.trim()}
-          onclick={() => { showPdfPreview = true; setTimeout(() => window.print(), 60); }}
-        >
-          <i class="on-icon on-icon-printer" style="--on-icon-size:13px" aria-hidden="true"></i>
-          Print / Save PDF
-        </button>
+          <button
+            type="button"
+            class="on-btn"
+            data-variant="outline"
+            data-size="sm"
+            aria-expanded={showCoverExportMenu}
+            style="height:30px;padding:0 10px;font-size:12px;display:inline-flex;align-items:center;gap:5px;white-space:nowrap"
+            onclick={() => (showCoverExportMenu = !showCoverExportMenu)}
+          >
+            <i class="on-icon on-icon-sliders" style="--on-icon-size:13px" aria-hidden="true"></i>
+            Export
+            <i class="on-icon on-icon-chevron-down" style="--on-icon-size:12px;opacity:0.7" aria-hidden="true"></i>
+          </button>
+
+          {#if showCoverExportMenu}
+            <div
+              class="on-card"
+              role="menu"
+              aria-label="Cover letter actions"
+              style="position:absolute;right:0;top:calc(100% + 6px);z-index:45;width:210px;padding:8px;display:flex;flex-direction:column;gap:4px;box-shadow:var(--on-shadow-md,0 10px 28px rgba(15,23,42,0.16))"
+            >
+              <button
+                type="button"
+                class="on-btn"
+                data-variant="ghost"
+                data-size="sm"
+                style="width:100%;height:30px;justify-content:flex-start;padding:0 8px;font-size:12px;display:inline-flex;align-items:center;gap:7px"
+                onclick={() => { showPdfPreview = !showPdfPreview; showCoverExportMenu = false; }}
+              >
+                <i class="on-icon on-icon-eye" style="--on-icon-size:13px" aria-hidden="true"></i>
+                {showPdfPreview ? "Edit Text" : "PDF Preview"}
+              </button>
+              <button
+                type="button"
+                class="on-btn"
+                data-variant="ghost"
+                data-size="sm"
+                style="width:100%;height:30px;justify-content:flex-start;padding:0 8px;font-size:12px;display:inline-flex;align-items:center;gap:7px"
+                disabled={!coverLetter?.trim()}
+                onclick={() => { copyText("cover", coverLetter); showCoverExportMenu = false; }}
+              >
+                <i class="on-icon on-icon-copy" style="--on-icon-size:13px" aria-hidden="true"></i>
+                Copy Text
+              </button>
+              <button
+                type="button"
+                class="on-btn"
+                data-variant="ghost"
+                data-size="sm"
+                style="width:100%;height:30px;justify-content:flex-start;padding:0 8px;font-size:12px;display:inline-flex;align-items:center;gap:7px"
+                disabled={!coverLetter?.trim()}
+                onclick={() => { downloadCoverTxt(); showCoverExportMenu = false; }}
+              >
+                <i class="on-icon on-icon-download" style="--on-icon-size:13px" aria-hidden="true"></i>
+                Export TXT
+              </button>
+              <button
+                type="button"
+                class="on-btn"
+                data-variant="ghost"
+                data-size="sm"
+                style="width:100%;height:30px;justify-content:flex-start;padding:0 8px;font-size:12px;display:inline-flex;align-items:center;gap:7px"
+                disabled={!coverLetter?.trim()}
+                onclick={() => { showPdfPreview = true; showCoverExportMenu = false; setTimeout(() => window.print(), 60); }}
+              >
+                <i class="on-icon on-icon-printer" style="--on-icon-size:13px" aria-hidden="true"></i>
+                Print / Save PDF
+              </button>
+            </div>
+          {/if}
+        </div>
         {#if busyKind === "cover"}
           <button
             type="button"
@@ -265,16 +311,6 @@
         bind:value={coverCustom}
         placeholder="Optional custom instruction (e.g. highlight banking security, keep under 220 words)..."
       />
-      <button
-        type="button"
-        class="on-btn"
-        data-variant="ghost"
-        data-size="sm"
-        style="height:32px;padding:0 10px;font-size:12px"
-        onclick={() => (showPdfPreview = !showPdfPreview)}
-      >
-        {showPdfPreview ? "Edit Text" : "PDF Preview"}
-      </button>
     </div>
 
     <div class="no-print" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">
