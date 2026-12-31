@@ -498,10 +498,12 @@
         jd={activeJd}
         beforeScore={activeBeforeScore}
         coverLetter={activeApp.coverLetter || ""}
+        coverLength={activeApp.coverLength || "concise"}
         kudosMessage={activeApp.kudosMessage || ""}
         kudosChannel={activeApp.kudosChannel || "linkedin"}
         {aiSettings}
         onCoverLetterChange={(val) => updateActiveApp({ coverLetter: val })}
+        onCoverLengthChange={(val) => updateActiveApp({ coverLength: val })}
         onKudosMessageChange={(val) => updateActiveApp({ kudosMessage: val })}
         onKudosChannelChange={(val) => updateActiveApp({ kudosChannel: val })}
       />

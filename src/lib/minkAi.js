@@ -1317,6 +1317,7 @@ export async function scoreWithMink({
 export function buildOutreachPrompt({
   kind = "cover",
   channel = "linkedin",
+  coverLength = "concise",
   profile,
   jd,
   matchedSkills = [],
@@ -1367,13 +1368,14 @@ Task: Write ${channelGuide} from the candidate to the recruiter/hiring manager. 
 Message:`;
   }
 
+  const isFullCover = coverLength === "full";
   return `Candidate: ${profile?.name || "Candidate"} (${String(profile?.headline || "").split("|")[0].trim()})
 Target Role: ${roleTitle}${company ? ` at ${company}` : ""}
 Matched Skills: ${matched || "None"}
 Target JD Skills: ${targetSkills || "None"}
 ${reqs ? `Key JD Requirements: ${reqs}\n` : ""}${profile?.summary ? `Candidate Summary: ${profile.summary}\n` : ""}${expDigest ? `Recent Experience:\n- ${expDigest}\n` : ""}Tone: ${tone || "executive"}${extraBlock}
 
-Task: Write a tailored 3-paragraph cover letter in plain text (concise greeting, 2-3 focused body paragraphs connecting the candidate's real experience and matched skills to the target role requirements, and a brief professional closing signed ${profile?.name || "the candidate"}). Never invent employers, degrees, or metrics, never use markdown bold, and never use placeholder brackets like [Company] or [Date].
+Task: Write a ${isFullCover ? "complete, formal 4-paragraph cover letter (280-360 words)" : "concise 2-3 paragraph cover letter (150-210 words)"} in plain text (greeting, focused body paragraphs connecting the candidate's real experience and matched skills to the target role requirements, and a professional closing signed ${profile?.name || "the candidate"}). Never invent employers, degrees, or metrics, never use markdown bold, and never use placeholder brackets like [Company] or [Date].
 
 Cover Letter:`;
 }
@@ -1381,6 +1383,7 @@ Cover Letter:`;
 export async function generateOutreachWithMink({
   kind = "cover",
   channel = "linkedin",
+  coverLength = "concise",
   profile,
   jd,
   matchedSkills = [],
@@ -1398,6 +1401,7 @@ export async function generateOutreachWithMink({
   const prompt = buildOutreachPrompt({
     kind,
     channel,
+    coverLength,
     profile,
     jd,
     matchedSkills,
@@ -1411,7 +1415,7 @@ export async function generateOutreachWithMink({
       ? "You are Mink, a career outreach assistant. Write concise, warm, authentic recruiter messages grounded strictly in the candidate's real skills and experience. Output plain text only with no markdown bold and no placeholder brackets."
       : "You are Mink, a precise cover letter writer. Write clear, tailored, plain-text cover letters connecting the candidate's real experience and skills to the target role. Never invent facts or metrics, never use markdown bold, and never use placeholder brackets.";
 
-  const maxTokens = kind === "kudos" ? 180 : 420;
+  const maxTokens = kind === "kudos" ? 180 : coverLength === "full" ? 560 : 340;
   let fullText = "";
   let tokenCount = 0;
   onProgress?.({
