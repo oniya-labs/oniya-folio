@@ -394,6 +394,15 @@
     onSaveProfile?.(profile);
   }
 
+  function moveProject(idx, delta) {
+    const list = [...(profile.projects || [])];
+    const target = idx + delta;
+    if (target < 0 || target >= list.length) return;
+    [list[idx], list[target]] = [list[target], list[idx]];
+    profile = { ...profile, projects: list };
+    onSaveProfile?.(profile);
+  }
+
   function removeProject(id) {
     profile = { ...profile, projects: (profile.projects || []).filter((p) => p.id !== id) };
     onSaveProfile?.(profile);
@@ -819,7 +828,7 @@
     </div>
     {#if profile.projects?.length}
       <div class="on-stack">
-        {#each profile.projects as proj, idx}
+        {#each profile.projects as proj, idx (proj.id || idx)}
           <div class="on-card" style="padding:12px">
             <div style="display:grid;grid-template-columns:1fr 220px auto;gap:8px;align-items:end">
               <div class="on-field">
@@ -830,10 +839,36 @@
                 <label class="on-label" for={`proj-g-${idx}`}>Section / Group</label>
                 <input id={`proj-g-${idx}`} class="on-input" bind:value={proj.group} placeholder="Selected Projects" />
               </div>
-              <button class="on-btn" data-variant="ghost" data-size="sm" type="button" onclick={() => removeProject(proj.id)} title="Remove project">
-                <i class="on-icon on-icon-trash" style="--on-icon-size:14px" aria-hidden="true"></i>
-                Remove
-              </button>
+              <div style="display:flex;align-items:center;gap:4px">
+                <button
+                  class="on-btn"
+                  data-variant="ghost"
+                  data-size="sm"
+                  type="button"
+                  disabled={idx === 0}
+                  onclick={() => moveProject(idx, -1)}
+                  title="Move up"
+                  aria-label="Move project up"
+                >
+                  ↑
+                </button>
+                <button
+                  class="on-btn"
+                  data-variant="ghost"
+                  data-size="sm"
+                  type="button"
+                  disabled={idx === profile.projects.length - 1}
+                  onclick={() => moveProject(idx, 1)}
+                  title="Move down"
+                  aria-label="Move project down"
+                >
+                  ↓
+                </button>
+                <button class="on-btn" data-variant="ghost" data-size="sm" type="button" onclick={() => removeProject(proj.id)} title="Remove project">
+                  <i class="on-icon on-icon-trash" style="--on-icon-size:14px" aria-hidden="true"></i>
+                  Remove
+                </button>
+              </div>
             </div>
             <div class="on-field" style="margin-top:8px">
               <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px">
