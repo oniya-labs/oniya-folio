@@ -84,6 +84,124 @@ export async function fetchNioxsHostModels(hostUrl = DEFAULT_NIOXS_HOST_URL, hos
     .filter((m) => m.id);
 }
 
+async function streamNioxsHostWs(
+  { baseUrl, hostToken, model, systemPrompt, userPrompt, maxTokens, signal, onStage },
+  onToken
+) {
+  if (typeof WebSocket === "undefined") {
+    throw new Error("WebSocket unavailable");
+  }
+  const wsBase = baseUrl.replace(/^http:/i, "ws:").replace(/^https:/i, "wss:");
+  const qs = hostToken ? `?token=${encodeURIComponent(hostToken)}` : "";
+  const wsUrl = `${wsBase}/ws/cli${qs}`;
+  onStage?.(`Running NioXS CLI (${model}) via WebSocket...`);
+
+  return new Promise((resolve, reject) => {
+    let opened = false;
+    let settled = false;
+    let full = "";
+    const ws = new WebSocket(wsUrl);
+
+    const cleanup = () => {
+      if (signal && onAbort) signal.removeEventListener("abort", onAbort);
+    };
+
+    const onAbort = () => {
+      if (settled) return;
+      settled = true;
+      try {
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: "cancel" }));
+        }
+        ws.close();
+      } catch {}
+      cleanup();
+      const err = new Error("Aborted");
+      err.name = "AbortError";
+      reject(err);
+    };
+
+    if (signal?.aborted) {
+      onAbort();
+      return;
+    }
+    signal?.addEventListener("abort", onAbort, { once: true });
+
+    ws.onopen = () => {
+      opened = true;
+      ws.send(
+        JSON.stringify({
+          model,
+          prompt: userPrompt,
+          system: systemPrompt || "",
+          max_tokens: maxTokens,
+        })
+      );
+    };
+
+    ws.onmessage = (ev) => {
+      if (settled) return;
+      let msg;
+      try {
+        msg = JSON.parse(String(ev.data || "{}"));
+      } catch {
+        return;
+      }
+      if (msg.type === "chunk" && msg.content) {
+        full += msg.content;
+        onToken?.(msg.content);
+      } else if (msg.type === "error") {
+        settled = true;
+        cleanup();
+        try { ws.close(); } catch {}
+        const errMsg = String(msg.message || "NioXS CLI error");
+        const pullMatch = errMsg.match(/Run\s+['"]?(nioxs\s+pull\s+([a-z0-9._-]+))['"]?/i);
+        if (msg.code === "engine_unavailable" || pullMatch) {
+          const missingModel = pullMatch?.[2] || model;
+          const pullCommand = pullMatch?.[1] || `nioxs pull ${missingModel}`;
+          _hmr.onNioxsMissingModel?.({
+            model: missingModel,
+            pullCommand,
+            message: errMsg,
+            hostUrl: baseUrl,
+          });
+        }
+        reject(new Error(errMsg));
+      } else if (msg.type === "done") {
+        settled = true;
+        cleanup();
+        try { ws.close(); } catch {}
+        if (!full.trim()) {
+          reject(new Error(`NioXS CLI (${model}) returned an empty response.`));
+        } else {
+          resolve(full);
+        }
+      }
+    };
+
+    ws.onerror = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      const err = new Error(opened ? "NioXS WebSocket stream error" : "WS_CONNECT_FAILED");
+      reject(err);
+    };
+
+    ws.onclose = () => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (!opened) {
+        reject(new Error("WS_CONNECT_FAILED"));
+      } else if (!full.trim()) {
+        reject(new Error(`NioXS CLI (${model}) closed without output.`));
+      } else {
+        resolve(full);
+      }
+    };
+  });
+}
+
 async function streamNioxsHostChat(
   { systemPrompt, userPrompt, maxTokens, temperature, signal, onStage },
   onToken
@@ -91,17 +209,37 @@ async function streamNioxsHostChat(
   const cfg = getActiveAiConfig();
   const baseUrl = normalizeNioxsHostUrl(cfg.hostUrl);
   const model = cfg.hostModel || "rhino-flash";
+  const effectiveSystemPrompt =
+    systemPrompt && /^rhino\b/i.test(model) && !/\/no_think/i.test(systemPrompt)
+      ? `${systemPrompt}\n/no_think`
+      : systemPrompt;
+
+  try {
+    return await streamNioxsHostWs(
+      {
+        baseUrl,
+        hostToken: cfg.hostToken,
+        model,
+        systemPrompt: effectiveSystemPrompt,
+        userPrompt,
+        maxTokens,
+        signal,
+        onStage,
+      },
+      onToken
+    );
+  } catch (wsErr) {
+    if (wsErr?.name === "AbortError" || wsErr?.message !== "WS_CONNECT_FAILED") {
+      throw wsErr;
+    }
+  }
+
   onStage?.(`Streaming from NioXS Host (${model})...`);
 
   const headers = { "Content-Type": "application/json" };
   if (cfg.hostToken) {
     headers.Authorization = `Bearer ${cfg.hostToken}`;
   }
-
-  const effectiveSystemPrompt =
-    systemPrompt && /^rhino\b/i.test(model) && !/\/no_think/i.test(systemPrompt)
-      ? `${systemPrompt}\n/no_think`
-      : systemPrompt;
 
   const res = await fetchNioxsEndpoint(baseUrl, "/v1/chat/completions", {
     method: "POST",
