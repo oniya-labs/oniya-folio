@@ -49,8 +49,8 @@
   function startEditTitle() {
     if (!activeApp) return;
     draftTitle =
-      activeApp.targetTitle?.trim() ||
       activeApp.title ||
+      activeApp.targetTitle?.trim() ||
       (activeJd?.rawText?.trim() ? activeJd.title : "") ||
       "";
     editingTitle = true;
@@ -59,7 +59,8 @@
   function commitEditTitle() {
     if (!editingTitle) return;
     editingTitle = false;
-    updateActiveApp({ targetTitle: draftTitle.trim() });
+    const clean = draftTitle.trim();
+    updateActiveApp({ title: clean, targetTitle: clean });
   }
 
   function cancelEditTitle() {
@@ -464,7 +465,7 @@
             ondblclick={startEditTitle}
             onkeydown={(e) => e.key === "Enter" && startEditTitle()}
           >
-            {activeApp.title || (activeJd?.rawText?.trim() ? activeJd.title : "") || activeApp.targetTitle?.trim() || "Untitled Application"}
+            {activeApp.title || activeApp.targetTitle?.trim() || (activeJd?.rawText?.trim() ? activeJd.title : "") || "Untitled Application"}
           </div>
         {/if}
         {#if activeApp.company || activeJd?.company}
