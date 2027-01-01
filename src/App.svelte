@@ -2,6 +2,7 @@
   import { onMount, untrack } from "svelte";
   import { normalizeProfile, parseJobDescription } from "./lib/parser.js";
   import { RESUME_TEMPLATES } from "./lib/templates.js";
+  import { MINK_TIERS } from "./lib/minkAi.js";
   import { loadTursoConfig, saveTursoConfig, pushToTurso, pullFromTurso } from "./lib/tursoSync.js";
   import ProfileView from "./components/ProfileView.svelte";
   import ApplicationsView from "./components/ApplicationsView.svelte";
@@ -92,13 +93,15 @@
       const raw = localStorage.getItem(AI_KEY);
       if (raw) {
         const parsed = JSON.parse(raw);
+        const validTier = MINK_TIERS.some((t) => t.id === parsed.tierId) ? parsed.tierId : "mink-1.5b";
         return {
-          tierId: "mink-1.5b",
+          tierId: validTier,
           backend: parsed.backend === "cpu" ? "cpu" : "gpu",
+          tone: parsed.tone || "executive",
         };
       }
     } catch {}
-    return { tierId: "mink-1.5b", backend: "gpu" };
+    return { tierId: "mink-1.5b", backend: "gpu", tone: "executive" };
   }
 
   function loadSavedTheme() {
