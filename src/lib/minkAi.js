@@ -98,6 +98,11 @@ async function streamNioxsHostChat(
     headers.Authorization = `Bearer ${cfg.hostToken}`;
   }
 
+  const effectiveSystemPrompt =
+    systemPrompt && /^rhino\b/i.test(model) && !/\/no_think/i.test(systemPrompt)
+      ? `${systemPrompt}\n/no_think`
+      : systemPrompt;
+
   const res = await fetchNioxsEndpoint(baseUrl, "/v1/chat/completions", {
     method: "POST",
     headers,
@@ -105,7 +110,7 @@ async function streamNioxsHostChat(
     body: JSON.stringify({
       model,
       messages: [
-        ...(systemPrompt ? [{ role: "system", content: systemPrompt }] : []),
+        ...(effectiveSystemPrompt ? [{ role: "system", content: effectiveSystemPrompt }] : []),
         { role: "user", content: userPrompt },
       ],
       stream: true,
