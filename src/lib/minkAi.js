@@ -46,6 +46,10 @@ export function isNioxsHostActive() {
   return _hmr.aiConfig?.provider === "nioxs-host";
 }
 
+export function setNioxsMissingModelHandler(fn) {
+  _hmr.onNioxsMissingModel = typeof fn === "function" ? fn : null;
+}
+
 async function fetchNioxsEndpoint(baseUrl, path, init = {}) {
   try {
     return await fetch(`${baseUrl}${path}`, init);
@@ -112,7 +116,27 @@ async function streamNioxsHostChat(
 
   if (!res.ok) {
     const errText = await res.text().catch(() => "");
-    throw new Error(`NioXS Host HTTP ${res.status}: ${errText.slice(0, 220) || res.statusText}`);
+    let errMsg = errText.slice(0, 260) || res.statusText;
+    let errCode = "";
+    try {
+      const parsed = JSON.parse(errText);
+      errMsg = parsed?.error?.message || errMsg;
+      errCode = parsed?.error?.code || "";
+    } catch {}
+
+    const pullMatch = errMsg.match(/Run\s+['"]?(nioxs\s+pull\s+([a-z0-9._-]+))['"]?/i);
+    if (res.status === 503 || errCode === "engine_unavailable" || pullMatch) {
+      const missingModel = pullMatch?.[2] || model;
+      const pullCommand = pullMatch?.[1] || `nioxs pull ${missingModel}`;
+      _hmr.onNioxsMissingModel?.({
+        model: missingModel,
+        pullCommand,
+        message: errMsg,
+        hostUrl: baseUrl,
+      });
+      throw new Error(`Model '${missingModel}' is not downloaded on NioXS Host. Run '${pullCommand}' in your terminal.`);
+    }
+    throw new Error(`NioXS Host HTTP ${res.status}: ${errMsg}`);
   }
 
   const ctype = res.headers.get("content-type") || "";

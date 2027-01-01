@@ -2,7 +2,7 @@
   import { onMount, untrack } from "svelte";
   import { normalizeProfile, parseJobDescription } from "./lib/parser.js";
   import { RESUME_TEMPLATES } from "./lib/templates.js";
-  import { MINK_TIERS, DEFAULT_NIOXS_HOST_URL, setActiveAiConfig } from "./lib/minkAi.js";
+  import { MINK_TIERS, DEFAULT_NIOXS_HOST_URL, setActiveAiConfig, setNioxsMissingModelHandler } from "./lib/minkAi.js";
   import { loadTursoConfig, saveTursoConfig, pushToTurso, pullFromTurso } from "./lib/tursoSync.js";
   import ProfileView from "./components/ProfileView.svelte";
   import ApplicationsView from "./components/ApplicationsView.svelte";
@@ -221,6 +221,33 @@
   let resumeTemplate = $state(initialTemplate);
   let fontScale = $state(loadSavedFontScale());
   let aiSettings = $state(loadSavedAiSettings());
+  let missingNioxsModal = $state(null);
+  let missingNioxsDialogEl = $state(null);
+  let pullCmdCopied = $state(false);
+
+  setNioxsMissingModelHandler((info) => {
+    missingNioxsModal = info;
+    pullCmdCopied = false;
+    queueMicrotask(() => {
+      if (missingNioxsDialogEl && !missingNioxsDialogEl.open) {
+        missingNioxsDialogEl.showModal();
+      }
+    });
+  });
+
+  function closeMissingNioxsModal() {
+    if (missingNioxsDialogEl?.open) missingNioxsDialogEl.close();
+    missingNioxsModal = null;
+  }
+
+  async function copyNioxsPullCmd() {
+    if (!missingNioxsModal?.pullCommand) return;
+    try {
+      await navigator.clipboard.writeText(missingNioxsModal.pullCommand);
+      pullCmdCopied = true;
+      setTimeout(() => (pullCmdCopied = false), 2200);
+    } catch {}
+  }
   let tab = $state(loadSavedTab());
   let profiles = $state(initialProfiles);
   let activeProfileId = $state(initialActiveProfile.id);
@@ -768,4 +795,59 @@
       />
     {/if}
   </main>
+
+  <dialog
+    bind:this={missingNioxsDialogEl}
+    class="on-dialog no-print"
+    style="width:min(480px,92vw);max-width:92vw;padding:20px 22px;box-sizing:border-box;outline:none"
+    aria-labelledby="nioxs-pull-title"
+    onclick={(e) => e.target === missingNioxsDialogEl && closeMissingNioxsModal()}
+  >
+    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--on-border)">
+      <div style="display:flex;align-items:center;gap:10px">
+        <div style="width:34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--on-accent) 12%,transparent);color:var(--on-accent);flex-shrink:0">
+          <i class="on-icon on-icon-download" style="--on-icon-size:17px" aria-hidden="true"></i>
+        </div>
+        <div>
+          <h3 id="nioxs-pull-title" class="on-card-title" style="margin:0;font-size:15.5px">Model Not Downloaded</h3>
+          <p class="on-card-desc" style="margin:2px 0 0;font-size:12.5px">
+            <strong>{missingNioxsModal?.model || "Model"}</strong> is not downloaded on your NioXS Host yet.
+          </p>
+        </div>
+      </div>
+      <button type="button" class="on-btn" data-variant="ghost" data-size="sm" aria-label="Close" onclick={closeMissingNioxsModal}>
+        <i class="on-icon on-icon-x" style="--on-icon-size:15px" aria-hidden="true"></i>
+      </button>
+    </div>
+
+    <div style="margin:14px 0">
+      <p class="on-text-xs" style="margin:0 0 8px;color:var(--on-muted);line-height:1.45">
+        Run this command in your terminal to download it via NioXS CLI, then retry generating:
+      </p>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;border:1px solid var(--on-border);border-radius:8px;background:var(--on-surface-muted)">
+        <code style="font-size:13px;word-break:break-all">{missingNioxsModal?.pullCommand || ""}</code>
+        <button type="button" class="on-btn" data-variant="primary" data-size="sm" onclick={copyNioxsPullCmd}>
+          {pullCmdCopied ? "Copied!" : "Copy"}
+        </button>
+      </div>
+    </div>
+
+    <div class="on-row" style="justify-content:flex-end;gap:8px;padding-top:10px;border-top:1px solid var(--on-border)">
+      <button
+        type="button"
+        class="on-btn"
+        data-variant="ghost"
+        data-size="sm"
+        onclick={() => {
+          closeMissingNioxsModal();
+          navigate("/settings");
+        }}
+      >
+        Open Settings
+      </button>
+      <button type="button" class="on-btn" data-variant="primary" data-size="sm" onclick={closeMissingNioxsModal}>
+        Done
+      </button>
+    </div>
+  </dialog>
 </div>
