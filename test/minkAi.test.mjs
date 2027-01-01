@@ -58,7 +58,13 @@ test("cleanMinkOutput normalizes bullets and skills cleanly", () => {
   assert.equal(summary, "13+ Years: Software engineer with 13 years of experience.");
 });
 
-import { buildOutreachPrompt } from "../src/lib/minkAi.js";
+import {
+  buildOutreachPrompt,
+  normalizeNioxsHostUrl,
+  setActiveAiConfig,
+  isNioxsHostActive,
+  minkDisplayName,
+} from "../src/lib/minkAi.js";
 
 test("buildOutreachPrompt builds tailored cover letter and recruiter kudos prompts", () => {
   const profile = {
@@ -95,4 +101,21 @@ test("buildOutreachPrompt builds tailored cover letter and recruiter kudos promp
   assert.match(kudos, /Sender \(Candidate\): Jordan Lee/);
   assert.match(kudos, /Recipient: Hiring Team \/ Recruiter at Acme Corp/);
   assert.match(kudos, /Message:/);
+});
+
+test("NioXS Host config normalizes URL, toggles active state, and updates display name", () => {
+  assert.equal(normalizeNioxsHostUrl("192.168.1.50:7460/"), "http://192.168.1.50:7460");
+  assert.equal(normalizeNioxsHostUrl("http://127.0.0.1:7460///"), "http://127.0.0.1:7460");
+
+  setActiveAiConfig({
+    provider: "nioxs-host",
+    hostUrl: "192.168.1.50:7460",
+    hostModel: "rhino-max",
+  });
+  assert.equal(isNioxsHostActive(), true);
+  assert.equal(minkDisplayName("mink-1.5b"), "NioXS Host (rhino-max)");
+
+  setActiveAiConfig({ provider: "web-sdk" });
+  assert.equal(isNioxsHostActive(), false);
+  assert.equal(minkDisplayName("mink-1.5b"), "Mink S (0.5B)");
 });

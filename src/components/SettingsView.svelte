@@ -2,10 +2,12 @@
   import { onMount } from "svelte";
   import {
     MINK_TIERS,
+    DEFAULT_NIOXS_HOST_URL,
     minkDisplayName,
     getMinkStatus,
     pullAndLoadMink,
     clearMinkCache,
+    fetchNioxsHostModels,
   } from "../lib/minkAi.js";
   import { testTursoConnection } from "../lib/tursoSync.js";
 
@@ -14,7 +16,15 @@
     preset = $bindable("none"),
     resumeTemplate = $bindable("classic"),
     fontScale = $bindable(1),
-    aiSettings = $bindable({ tierId: "mink-1.5b", backend: "gpu", tone: "executive" }),
+    aiSettings = $bindable({
+      provider: "web-sdk",
+      tierId: "mink-1.5b",
+      backend: "gpu",
+      tone: "executive",
+      hostUrl: DEFAULT_NIOXS_HOST_URL,
+      hostToken: "",
+      hostModel: "",
+    }),
     tursoConfig = $bindable({ url: "", token: "", lastSyncedAt: 0 }),
     syncBusy = false,
     syncStatus = "",
@@ -56,13 +66,41 @@
   let minkStatus = $state({ installed: false, loaded: false, backend: "Checking..." });
   let minkProgress = $state(null);
   let minkBusy = $state(false);
+  let hostModels = $state([]);
+  let hostFetching = $state(false);
+  let hostMsg = $state("");
+  let hostError = $state(false);
 
   async function refreshMinkStatus() {
     minkStatus = await getMinkStatus(aiSettings.tierId, aiSettings.backend);
   }
 
+  async function handleConnectNioxsHost() {
+    hostFetching = true;
+    hostMsg = "";
+    hostError = false;
+    try {
+      const list = await fetchNioxsHostModels(aiSettings.hostUrl, aiSettings.hostToken);
+      hostModels = list;
+      if (list.length > 0 && (!aiSettings.hostModel || !list.some((m) => m.id === aiSettings.hostModel))) {
+        aiSettings = { ...aiSettings, hostModel: list[0].id };
+      }
+      hostMsg = `Connected — ${list.length} model${list.length === 1 ? "" : "s"} available from NioXS CLI.`;
+      await refreshMinkStatus();
+    } catch (err) {
+      hostError = true;
+      hostMsg = err?.message || "Could not reach NioXS Host. Make sure `nioxs serve` is running.";
+      await refreshMinkStatus();
+    } finally {
+      hostFetching = false;
+    }
+  }
+
   onMount(() => {
     refreshMinkStatus();
+    if (aiSettings?.provider === "nioxs-host") {
+      handleConnectNioxsHost();
+    }
   });
 
   async function handleLoadMink() {
@@ -288,47 +326,139 @@
             ? "background:color-mix(in srgb,#10b981 18%,transparent);color:#10b981"
             : ""}
         >
-          {minkStatus.loaded ? "Loaded" : minkStatus.installed ? "Downloaded" : "Not downloaded"}
+          {#if aiSettings.provider === "nioxs-host"}
+            {minkStatus.loaded ? "Connected" : "Offline"}
+          {:else}
+            {minkStatus.loaded ? "Loaded" : minkStatus.installed ? "Downloaded" : "Not downloaded"}
+          {/if}
         </span>
       </div>
     </div>
     <p class="on-card-desc" style="margin-bottom:14px">
-      Runs 100% locally in your browser via WebGPU (with WASM SIMD fallback) to enhance resume sections for each JD.
+      {#if aiSettings.provider === "nioxs-host"}
+        Connect to a local or LAN <code>nioxs serve</code> gateway so models and hardware are managed by the NioXS CLI.
+      {:else}
+        Runs 100% locally in your browser via WebGPU (with WASM SIMD fallback) to enhance resume sections for each JD.
+      {/if}
     </p>
 
     <div class="on-grid-2" style="margin-bottom:14px">
-      <div class="on-field">
-        <label class="on-label" for="mink-tier">Mink Model</label>
+      <div class="on-field" style="grid-column:1 / -1">
+        <label class="on-label" for="ai-provider">AI Runtime</label>
         <select
-          id="mink-tier"
+          id="ai-provider"
           class="on-select"
-          value={aiSettings.tierId}
+          value={aiSettings.provider || "web-sdk"}
           onchange={(e) => {
-            aiSettings = { ...aiSettings, tierId: e.currentTarget.value };
-            refreshMinkStatus();
+            const nextProvider = e.currentTarget.value;
+            aiSettings = {
+              ...aiSettings,
+              provider: nextProvider,
+              hostUrl: aiSettings.hostUrl || DEFAULT_NIOXS_HOST_URL,
+            };
+            if (nextProvider === "nioxs-host") {
+              handleConnectNioxsHost();
+            } else {
+              refreshMinkStatus();
+            }
           }}
         >
-          {#each MINK_TIERS as t}
-            <option value={t.id}>{t.label}</option>
-          {/each}
+          <option value="web-sdk">Browser SDK (@nio-labs/web-sdk)</option>
+          <option value="nioxs-host">NioXS Host (nioxs serve CLI)</option>
         </select>
       </div>
 
-      <div class="on-field">
-        <label class="on-label" for="mink-backend">Inference Backend</label>
-        <select
-          id="mink-backend"
-          class="on-select"
-          value={aiSettings.backend}
-          onchange={(e) => {
-            aiSettings = { ...aiSettings, backend: e.currentTarget.value };
-            refreshMinkStatus();
-          }}
-        >
-          <option value="gpu">Auto (WebGPU with WASM fallback)</option>
-          <option value="cpu">CPU (WASM SIMD)</option>
-        </select>
-      </div>
+      {#if aiSettings.provider === "nioxs-host"}
+        <div class="on-field">
+          <label class="on-label" for="nioxs-host-url">NioXS Host URL (IP / Port)</label>
+          <input
+            id="nioxs-host-url"
+            class="on-input"
+            type="url"
+            placeholder="http://127.0.0.1:7460"
+            value={aiSettings.hostUrl || DEFAULT_NIOXS_HOST_URL}
+            oninput={(e) => {
+              aiSettings = { ...aiSettings, hostUrl: e.currentTarget.value };
+            }}
+          />
+        </div>
+
+        <div class="on-field">
+          <label class="on-label" for="nioxs-host-token">API Token (optional)</label>
+          <input
+            id="nioxs-host-token"
+            class="on-input"
+            type="password"
+            placeholder="Leave blank if nioxs serve has no token"
+            value={aiSettings.hostToken || ""}
+            oninput={(e) => {
+              aiSettings = { ...aiSettings, hostToken: e.currentTarget.value };
+            }}
+          />
+        </div>
+
+        <div class="on-field" style="grid-column:1 / -1">
+          <label class="on-label" for="nioxs-host-model">NioXS Model</label>
+          {#if hostModels.length > 0}
+            <select
+              id="nioxs-host-model"
+              class="on-select"
+              value={aiSettings.hostModel || hostModels[0]?.id || ""}
+              onchange={(e) => {
+                aiSettings = { ...aiSettings, hostModel: e.currentTarget.value };
+              }}
+            >
+              {#each hostModels as m}
+                <option value={m.id}>{m.name} ({m.id})</option>
+              {/each}
+            </select>
+          {:else}
+            <input
+              id="nioxs-host-model"
+              class="on-input"
+              type="text"
+              placeholder="e.g. rhino-max, rhino-flash, mink-pro-3b (click Connect to load list)"
+              value={aiSettings.hostModel || ""}
+              oninput={(e) => {
+                aiSettings = { ...aiSettings, hostModel: e.currentTarget.value };
+              }}
+            />
+          {/if}
+        </div>
+      {:else}
+        <div class="on-field">
+          <label class="on-label" for="mink-tier">Mink Model</label>
+          <select
+            id="mink-tier"
+            class="on-select"
+            value={aiSettings.tierId}
+            onchange={(e) => {
+              aiSettings = { ...aiSettings, tierId: e.currentTarget.value };
+              refreshMinkStatus();
+            }}
+          >
+            {#each MINK_TIERS as t}
+              <option value={t.id}>{t.label}</option>
+            {/each}
+          </select>
+        </div>
+
+        <div class="on-field">
+          <label class="on-label" for="mink-backend">Inference Backend</label>
+          <select
+            id="mink-backend"
+            class="on-select"
+            value={aiSettings.backend}
+            onchange={(e) => {
+              aiSettings = { ...aiSettings, backend: e.currentTarget.value };
+              refreshMinkStatus();
+            }}
+          >
+            <option value="gpu">Auto (WebGPU with WASM fallback)</option>
+            <option value="cpu">CPU (WASM SIMD)</option>
+          </select>
+        </div>
+      {/if}
 
       <div class="on-field" style="grid-column:1 / -1">
         <label class="on-label" for="mink-tone">Resume Tone</label>
@@ -348,28 +478,45 @@
       </div>
     </div>
 
-    {#if minkProgress}
-      <div style="margin-bottom:12px">
-        <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px">
-          <span>{minkProgress.label}</span>
-          <span>{minkProgress.pct}%</span>
+    {#if aiSettings.provider === "nioxs-host"}
+      <div class="on-row" style="gap:8px;flex-wrap:wrap;align-items:center">
+        <button type="button" class="on-btn" data-variant="primary" data-size="sm" disabled={hostFetching} onclick={handleConnectNioxsHost}>
+          <i class="on-icon on-icon-refresh" style="--on-icon-size:14px" aria-hidden="true"></i>
+          {hostFetching ? "Connecting..." : "Connect & Fetch Models"}
+        </button>
+        <span class="on-text-xs" style="color:var(--on-muted)">
+          Terminal: <code>nioxs serve</code> (or set <code>NIOXS_LISTEN=0.0.0.0:7460</code> for LAN IP)
+        </span>
+      </div>
+      {#if hostMsg}
+        <p class="on-text-xs" style={`margin-top:8px;color:${hostError ? "var(--on-danger,#dc2626)" : "var(--on-success,#10b981)"}`}>
+          {hostMsg}
+        </p>
+      {/if}
+    {:else}
+      {#if minkProgress}
+        <div style="margin-bottom:12px">
+          <div style="display:flex;justify-content:space-between;font-size:12px;margin-bottom:4px">
+            <span>{minkProgress.label}</span>
+            <span>{minkProgress.pct}%</span>
+          </div>
+          <progress class="on-progress" max="100" value={minkProgress.pct}></progress>
         </div>
-        <progress class="on-progress" max="100" value={minkProgress.pct}></progress>
+      {/if}
+
+      <div class="on-row" style="gap:8px;flex-wrap:wrap">
+        <button type="button" class="on-btn" data-variant="primary" data-size="sm" disabled={minkBusy} onclick={handleLoadMink}>
+          <i class="on-icon on-icon-sparkles" style="--on-icon-size:14px" aria-hidden="true"></i>
+          {minkBusy ? "Working..." : minkStatus.loaded ? "Model Ready" : minkStatus.installed ? "Load Mink" : "Download & Load Mink"}
+        </button>
+        {#if minkStatus.installed}
+          <button type="button" class="on-btn" data-variant="ghost" data-size="sm" disabled={minkBusy} onclick={handleClearMink}>
+            <i class="on-icon on-icon-trash" style="--on-icon-size:14px" aria-hidden="true"></i>
+            Clear Model Cache
+          </button>
+        {/if}
       </div>
     {/if}
-
-    <div class="on-row" style="gap:8px;flex-wrap:wrap">
-      <button type="button" class="on-btn" data-variant="primary" data-size="sm" disabled={minkBusy} onclick={handleLoadMink}>
-        <i class="on-icon on-icon-sparkles" style="--on-icon-size:14px" aria-hidden="true"></i>
-        {minkBusy ? "Working..." : minkStatus.loaded ? "Model Ready" : minkStatus.installed ? "Load Mink" : "Download & Load Mink"}
-      </button>
-      {#if minkStatus.installed}
-        <button type="button" class="on-btn" data-variant="ghost" data-size="sm" disabled={minkBusy} onclick={handleClearMink}>
-          <i class="on-icon on-icon-trash" style="--on-icon-size:14px" aria-hidden="true"></i>
-          Clear Model Cache
-        </button>
-      {/if}
-    </div>
   </div>
 
   <div class="on-card">

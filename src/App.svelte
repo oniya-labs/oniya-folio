@@ -2,7 +2,7 @@
   import { onMount, untrack } from "svelte";
   import { normalizeProfile, parseJobDescription } from "./lib/parser.js";
   import { RESUME_TEMPLATES } from "./lib/templates.js";
-  import { MINK_TIERS } from "./lib/minkAi.js";
+  import { MINK_TIERS, DEFAULT_NIOXS_HOST_URL, setActiveAiConfig } from "./lib/minkAi.js";
   import { loadTursoConfig, saveTursoConfig, pushToTurso, pullFromTurso } from "./lib/tursoSync.js";
   import ProfileView from "./components/ProfileView.svelte";
   import ApplicationsView from "./components/ApplicationsView.svelte";
@@ -95,13 +95,25 @@
         const parsed = JSON.parse(raw);
         const validTier = MINK_TIERS.some((t) => t.id === parsed.tierId) ? parsed.tierId : "mink-1.5b";
         return {
+          provider: parsed.provider === "nioxs-host" ? "nioxs-host" : "web-sdk",
           tierId: validTier,
           backend: parsed.backend === "cpu" ? "cpu" : "gpu",
           tone: parsed.tone || "executive",
+          hostUrl: parsed.hostUrl || DEFAULT_NIOXS_HOST_URL,
+          hostToken: parsed.hostToken || "",
+          hostModel: parsed.hostModel || "",
         };
       }
     } catch {}
-    return { tierId: "mink-1.5b", backend: "gpu", tone: "executive" };
+    return {
+      provider: "web-sdk",
+      tierId: "mink-1.5b",
+      backend: "gpu",
+      tone: "executive",
+      hostUrl: DEFAULT_NIOXS_HOST_URL,
+      hostToken: "",
+      hostModel: "",
+    };
   }
 
   function loadSavedTheme() {
@@ -316,6 +328,7 @@
     document.documentElement.style.zoom = fontScale === 1 ? "" : String(fontScale);
     document.documentElement.style.setProperty("--folio-zoom", String(fontScale || 1));
     try {
+      setActiveAiConfig(aiSettings);
       localStorage.setItem(THEME_KEY, theme);
       localStorage.setItem(PRESET_KEY, preset);
       localStorage.setItem(RESUME_TEMPLATE_KEY, resumeTemplate);
@@ -677,7 +690,7 @@
   </aside>
 
   <main class="on-main">
-    {#if (webGpuReason || aiSettings?.backend === "cpu") && !gpuBannerDismissed}
+    {#if aiSettings?.provider !== "nioxs-host" && (webGpuReason || aiSettings?.backend === "cpu") && !gpuBannerDismissed}
       <div class="on-banner no-print" data-variant="danger" role="alert" style="margin-bottom:16px">
         <div class="on-between on-wrap on-gap-2" style="width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
           <span class="on-text-sm" style="line-height:1.45">

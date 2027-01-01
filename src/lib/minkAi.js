@@ -8,10 +8,138 @@ const _hmr = (globalThis.__oniyaMinkState ??= {
   loadedTier: null,
   activeLoraKind: null,
   activeBackendKind: null,
+  aiConfig: {
+    provider: "web-sdk",
+    hostUrl: "http://127.0.0.1:7460",
+    hostToken: "",
+    hostModel: "",
+  },
 });
 let engine = _hmr.engine;
 let enginePref = _hmr.enginePref;
 let loadedTier = _hmr.loadedTier;
+
+export const DEFAULT_NIOXS_HOST_URL = "http://127.0.0.1:7460";
+
+export function normalizeNioxsHostUrl(url = DEFAULT_NIOXS_HOST_URL) {
+  let u = String(url || DEFAULT_NIOXS_HOST_URL).trim();
+  if (!u) return DEFAULT_NIOXS_HOST_URL;
+  if (!/^https?:\/\//i.test(u)) u = `http://${u}`;
+  return u.replace(/\/+$/, "");
+}
+
+export function setActiveAiConfig(cfg = {}) {
+  _hmr.aiConfig = {
+    provider: cfg?.provider === "nioxs-host" ? "nioxs-host" : "web-sdk",
+    hostUrl: normalizeNioxsHostUrl(cfg?.hostUrl || DEFAULT_NIOXS_HOST_URL),
+    hostToken: String(cfg?.hostToken || "").trim(),
+    hostModel: String(cfg?.hostModel || "").trim(),
+  };
+  return _hmr.aiConfig;
+}
+
+export function getActiveAiConfig() {
+  return _hmr.aiConfig;
+}
+
+export function isNioxsHostActive() {
+  return _hmr.aiConfig?.provider === "nioxs-host";
+}
+
+export async function fetchNioxsHostModels(hostUrl = DEFAULT_NIOXS_HOST_URL, hostToken = "") {
+  const baseUrl = normalizeNioxsHostUrl(hostUrl);
+  const headers = {};
+  if (String(hostToken || "").trim()) {
+    headers.Authorization = `Bearer ${String(hostToken).trim()}`;
+  }
+  const res = await fetch(`${baseUrl}/v1/models`, { headers });
+  if (!res.ok) {
+    throw new Error(`NioXS Host returned HTTP ${res.status} from ${baseUrl}/v1/models`);
+  }
+  const json = await res.json();
+  const list = Array.isArray(json?.data) ? json.data : [];
+  return list
+    .map((m) => ({
+      id: String(m?.id || "").trim(),
+      name: String(m?.name || m?.id || "").trim(),
+    }))
+    .filter((m) => m.id);
+}
+
+async function streamNioxsHostChat(
+  { systemPrompt, userPrompt, maxTokens, temperature, signal, onStage },
+  onToken
+) {
+  const cfg = getActiveAiConfig();
+  const baseUrl = normalizeNioxsHostUrl(cfg.hostUrl);
+  const model = cfg.hostModel || "rhino-flash";
+  onStage?.(`Streaming from NioXS Host (${model})...`);
+
+  const headers = { "Content-Type": "application/json" };
+  if (cfg.hostToken) {
+    headers.Authorization = `Bearer ${cfg.hostToken}`;
+  }
+
+  const res = await fetch(`${baseUrl}/v1/chat/completions`, {
+    method: "POST",
+    headers,
+    signal,
+    body: JSON.stringify({
+      model,
+      messages: [
+        ...(systemPrompt ? [{ role: "system", content: systemPrompt }] : []),
+        { role: "user", content: userPrompt },
+      ],
+      stream: true,
+      max_tokens: maxTokens,
+      temperature,
+    }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    throw new Error(`NioXS Host HTTP ${res.status}: ${errText.slice(0, 220) || res.statusText}`);
+  }
+
+  const ctype = res.headers.get("content-type") || "";
+  if (ctype.includes("application/json")) {
+    const json = await res.json();
+    const content = json?.choices?.[0]?.message?.content || "";
+    if (content) onToken?.(content);
+    return content;
+  }
+
+  const reader = res.body?.getReader();
+  if (!reader) return "";
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let full = "";
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split(/\r?\n/);
+    buffer = lines.pop() ?? "";
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line.startsWith("data:")) continue;
+      const dataStr = line.slice(5).trim();
+      if (!dataStr || dataStr === "[DONE]") continue;
+      try {
+        const parsed = JSON.parse(dataStr);
+        const delta = parsed?.choices?.[0]?.delta?.content ?? parsed?.choices?.[0]?.message?.content ?? "";
+        if (delta) {
+          full += delta;
+          onToken?.(delta);
+        }
+      } catch {
+        // Ignore non-JSON SSE keepalive/metadata lines
+      }
+    }
+  }
+  return full;
+}
 
 export const MINK_TIERS = [
   { id: "mink-1.5b", label: "Mink S (0.5B)", desc: "Local 0.5B model on WebGPU / WASM SIMD" },
@@ -34,10 +162,17 @@ export const MINK_FLAVORS = [
 ];
 
 export function minkDisplayName(tierId = "mink-1.5b") {
+  if (isNioxsHostActive()) {
+    const m = getActiveAiConfig().hostModel;
+    return m ? `NioXS Host (${m})` : "NioXS Host";
+  }
   return MINK_TIERS.find((t) => t.id === tierId)?.label || "Mink S (0.5B)";
 }
 
 export async function ensureMinkEngine(backendPref = "gpu") {
+  if (isNioxsHostActive()) {
+    return { isNioxsHost: true };
+  }
   if (engine && enginePref === backendPref) return engine;
   if (engine) {
     try { await engine.unload?.(); } catch {}
@@ -93,6 +228,26 @@ export async function ensureMinkEngine(backendPref = "gpu") {
 }
 
 export async function getMinkStatus(tierId = "mink-1.5b", backendPref = "gpu") {
+  if (isNioxsHostActive()) {
+    const cfg = getActiveAiConfig();
+    try {
+      const models = await fetchNioxsHostModels(cfg.hostUrl, cfg.hostToken);
+      return {
+        installed: true,
+        loaded: models.length > 0,
+        backend: "NioXS Host",
+        modelCount: models.length,
+        hostUrl: cfg.hostUrl,
+      };
+    } catch (err) {
+      return {
+        installed: false,
+        loaded: false,
+        backend: "NioXS Host (Offline)",
+        error: err?.message || String(err),
+      };
+    }
+  }
   try {
     const eng = await ensureMinkEngine(backendPref);
     const list = await eng.catalog();
@@ -185,6 +340,15 @@ async function ensureLoraCached(eng, kind) {
 }
 
 export async function pullAndLoadMink(tierId = "mink-1.5b", backendPref = "gpu", onProgress, loraKind = "summary") {
+  if (isNioxsHostActive()) {
+    const cfg = getActiveAiConfig();
+    return {
+      backend: "nioxs-host",
+      tierId: cfg.hostModel || tierId,
+      loraKind: null,
+      hasLora: false,
+    };
+  }
   const eng = await ensureMinkEngine(backendPref);
   const list = await eng.catalog();
   const entry = list.find((m) => m.id === tierId || m.tierId === tierId);
@@ -692,6 +856,12 @@ export function cleanMinkOutput(rawText, sectionType, experienceFormat = "bullet
 }
 
 async function runMinkChat(eng, { systemPrompt, userPrompt, maxTokens, temperature, repeatPenalty = 1.02, signal, onStage }, onToken) {
+  if (isNioxsHostActive() || eng?.isNioxsHost) {
+    return streamNioxsHostChat(
+      { systemPrompt, userPrompt, maxTokens, temperature, signal, onStage },
+      onToken
+    );
+  }
   if (eng?.activeBackend?.generateStream) {
     const formatted = `<|im_start|>system\n${systemPrompt}<|im_end|>\n<|im_start|>user\n${userPrompt}<|im_end|>\n<|im_start|>assistant\n`;
     return eng.activeBackend.generateStream(
@@ -1434,16 +1604,14 @@ export async function generateOutreachWithMink({
     preview: "",
   });
 
-  await eng.generateStream(
-    prompt,
+  await runMinkChat(
+    eng,
     {
+      systemPrompt,
+      userPrompt: prompt,
       maxTokens,
       temperature: 0.2,
       repeatPenalty: 1.22,
-      think: false,
-      useWeb: false,
-      useMemory: false,
-      systemPrompt,
       signal,
       onStage: (stageLabel) => {
         if (tokenCount === 0) {
