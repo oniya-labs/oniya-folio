@@ -78,7 +78,7 @@ export async function ensureMinkEngine(backendPref = "gpu") {
     catalog.push({
       id: "rhino-qa",
       name: "Rhino Lead (Qwen3-1.7B)",
-      family: "rhino",
+      family: "mink",
       approxSizeMb: 1100,
       recommendedRamMb: 2000,
       webCompatible: true,
