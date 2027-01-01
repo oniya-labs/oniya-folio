@@ -110,3 +110,18 @@ test("extracts company and location from LinkedIn job page HTML", () => {
   assert.equal(jd.company, "Stripe");
   assert.equal(jd.location, "Seattle, WA");
 });
+
+test("extracts role, company, and location from LinkedIn Jobs 'at Company — Location | LinkedIn Jobs' title", () => {
+  const html = `
+    <html>
+      <head><title>Fullstack Developer - AI Workflows at AlayaCare — Greater Montreal Metropolitan Area | LinkedIn Jobs</title></head>
+      <body><main><p>Build AI workflows with TypeScript and Python.</p></main></body>
+    </html>
+  `;
+  const res = extractJdFromHtml(html, "https://www.linkedin.com/jobs/view/4490830118/");
+  assert.equal(res.title, "Fullstack Developer - AI Workflows");
+  const jd = parseJobDescription(res.text);
+  assert.equal(jd.title, "Fullstack Developer - AI Workflows");
+  assert.equal(jd.company, "AlayaCare");
+  assert.equal(jd.location, "Greater Montreal Metropolitan Area");
+});

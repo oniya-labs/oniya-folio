@@ -64,11 +64,7 @@
     onProfileEdit,
   } = $props();
 
-  let activeProfile = $derived.by(() => {
-    const base = tailorResult?.tailoredProfile || profile;
-    const customHeadline = application?.targetTitle?.trim();
-    return customHeadline ? { ...base, headline: customHeadline } : base;
-  });
+  let activeProfile = $derived(tailorResult?.tailoredProfile || profile);
   let liveScore = $derived(jd?.rawText?.trim() ? scoreProfileAgainstJD(activeProfile, jd) : null);
   let copyMsg = $state("");
   let editingSection = $state(null);

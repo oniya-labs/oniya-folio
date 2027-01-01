@@ -69,14 +69,24 @@ export function extractJdFromHtml(html = "", sourceUrl = "") {
   let detectedCompany = "";
   let detectedLocation = "";
 
-  // LinkedIn public job title pattern: "Company hiring Role in Location | LinkedIn"
-  const liHiring = title.match(/^(.+?)\s+hiring\s+(.+?)(?:\s+in\s+([^|]+?))?(?:\s*\|\s*LinkedIn)?$/i);
+  // LinkedIn public job title patterns:
+  // 1) "Company hiring Role in Location | LinkedIn"
+  // 2) "Role at Company — Location | LinkedIn Jobs"
+  const liHiring = title.match(/^(.+?)\s+hiring\s+(.+?)(?:\s+in\s+([^|]+?))?(?:\s*\|\s*LinkedIn(?:\s+Jobs)?)?$/i);
+  const liAtRole = !liHiring
+    ? title.match(/^(.+?)\s+at\s+([^—–|\n]+?)(?:\s+[—–]\s+([^|\n]+?))?(?:\s*\|\s*LinkedIn(?:\s+Jobs)?)$/i)
+      || title.match(/^(.+?)\s+at\s+([^—–|\n]+?)\s+[—–]\s+([^|\n]+?)$/i)
+    : null;
   if (liHiring) {
     detectedCompany = liHiring[1].trim();
     title = liHiring[2].trim();
     if (liHiring[3]) detectedLocation = liHiring[3].trim();
+  } else if (liAtRole) {
+    title = liAtRole[1].trim();
+    detectedCompany = liAtRole[2].trim();
+    if (liAtRole[3]) detectedLocation = liAtRole[3].trim();
   } else {
-    title = title.replace(/\s*\|\s*LinkedIn\s*$/i, "").trim();
+    title = title.replace(/\s*\|\s*LinkedIn(?:\s+Jobs)?\s*$/i, "").trim();
   }
 
   // LinkedIn HTML org & location selectors fallback

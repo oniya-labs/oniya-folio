@@ -575,19 +575,30 @@ export function parseJobDescription(rawText, sourceUrl = "") {
 
   const companyLine = lines.find((l) => /^(company|organization|employer)\s*:/i.test(l));
   let company = companyLine ? companyLine.replace(/^(company|organization|employer)\s*:\s*/i, "").trim() : "";
-  if (!company && lines[0]) {
-    const hiringMatch = lines[0].match(/^(.+?)\s+hiring\s+(.+?)(?:\s+in\s+([^|]+?))?(?:\s*\|\s*LinkedIn)?$/i);
+  let parsedLocationFromTitle = "";
+  if (lines[0]) {
+    const hiringMatch = lines[0].match(/^(.+?)\s+hiring\s+(.+?)(?:\s+in\s+([^|]+?))?(?:\s*\|\s*LinkedIn(?:\s+Jobs)?)?$/i);
+    const liAtMatch = !hiringMatch
+      ? lines[0].match(/^(.+?)\s+at\s+([^—–|\n]+?)(?:\s+[—–]\s+([^|\n]+?))?(?:\s*\|\s*LinkedIn(?:\s+Jobs)?)$/i)
+        || lines[0].match(/^(.+?)\s+at\s+([^—–|\n]+?)\s+[—–]\s+([^|\n]+?)$/i)
+      : null;
     if (hiringMatch) {
-      company = hiringMatch[1].trim();
+      if (!company) company = hiringMatch[1].trim();
       title = hiringMatch[2].trim();
-    } else if (!META_LINE_RX.test(lines[0])) {
+      if (hiringMatch[3]) parsedLocationFromTitle = hiringMatch[3].trim();
+    } else if (liAtMatch) {
+      title = liAtMatch[1].trim();
+      if (!company) company = liAtMatch[2].trim();
+      if (liAtMatch[3]) parsedLocationFromTitle = liAtMatch[3].trim();
+    } else if (!company && !META_LINE_RX.test(lines[0])) {
       const atMatch = lines[0].match(/\bat\s+([A-Z][A-Za-z0-9&.\- ]{1,40})$/);
       if (atMatch) company = atMatch[1].trim();
     }
   }
+  title = title.replace(/\s*\|\s*LinkedIn(?:\s+Jobs)?\s*$/i, "").trim();
 
   const locationLine = lines.find((l) => /^location\s*:/i.test(l));
-  let location = locationLine ? locationLine.replace(/^location\s*:\s*/i, "").trim() : "";
+  let location = (locationLine ? locationLine.replace(/^location\s*:\s*/i, "").trim() : "") || parsedLocationFromTitle;
   if (location) {
     const nextKey = "(?=\\s+(?:City|State\\/Province(?:\\/City)?|Country|Business\\s+Unit|Time\\s+Type|Employment\\s+Type|Work(?:place)?\\s+Arrangement|Department|Job\\s*ID)\\s*:|$)";
     const cityM = location.match(new RegExp(`(?:^|\\s)City\\s*:\\s*([^:]+?)${nextKey}`, "i"));
