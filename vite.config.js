@@ -166,9 +166,61 @@ function localModelPlugin() {
   };
 }
 
+function nioxsHostProxyPlugin() {
+  const handler = async (req, res, next) => {
+    const rawUrl = req.url || "";
+    if (!rawUrl.startsWith("/__nioxs-host/")) return next();
+    const targetBase = String(req.headers["x-nioxs-target"] || "http://127.0.0.1:7460").replace(/\/+$/, "");
+    if (!isHttpUrl(targetBase)) {
+      res.statusCode = 400;
+      return res.end("Invalid NioXS host URL");
+    }
+    const subPath = rawUrl.slice("/__nioxs-host".length);
+    const headers = {};
+    if (req.headers["content-type"]) headers["Content-Type"] = req.headers["content-type"];
+    if (req.headers.authorization) headers.Authorization = req.headers.authorization;
+
+    try {
+      const chunks = [];
+      for await (const c of req) chunks.push(c);
+      const bodyBuf = chunks.length ? Buffer.concat(chunks) : undefined;
+      const upstream = await fetch(`${targetBase}${subPath}`, {
+        method: req.method || "GET",
+        headers,
+        body: req.method === "GET" || req.method === "HEAD" ? undefined : bodyBuf,
+      });
+      res.statusCode = upstream.status;
+      const ctype = upstream.headers.get("content-type");
+      if (ctype) res.setHeader("Content-Type", ctype);
+      res.setHeader("Cache-Control", "no-cache");
+      if (!upstream.body) return res.end();
+      const reader = upstream.body.getReader();
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        res.write(Buffer.from(value));
+      }
+      res.end();
+    } catch (err) {
+      res.statusCode = 502;
+      res.setHeader("Content-Type", "application/json; charset=utf-8");
+      res.end(JSON.stringify({ error: { message: err?.message || "Failed to reach NioXS Host" } }));
+    }
+  };
+  return {
+    name: "oniya-nioxs-host-proxy",
+    configureServer(server) {
+      server.middlewares.use(handler);
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(handler);
+    },
+  };
+}
+
 export default defineConfig({
   base: process.env.VITE_BASE || "/",
-  plugins: [svelte(), fetchJdPlugin(), loraProxyPlugin(), localModelPlugin()],
+  plugins: [svelte(), fetchJdPlugin(), loraProxyPlugin(), localModelPlugin(), nioxsHostProxyPlugin()],
   server: {
     headers: {
       "Cross-Origin-Opener-Policy": "same-origin",

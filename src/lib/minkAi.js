@@ -46,13 +46,27 @@ export function isNioxsHostActive() {
   return _hmr.aiConfig?.provider === "nioxs-host";
 }
 
+async function fetchNioxsEndpoint(baseUrl, path, init = {}) {
+  try {
+    return await fetch(`${baseUrl}${path}`, init);
+  } catch (err) {
+    if (typeof window !== "undefined" && !init?.signal?.aborted) {
+      const proxyHeaders = new Headers(init.headers || {});
+      proxyHeaders.set("X-Nioxs-Target", baseUrl);
+      const res = await fetch(`/__nioxs-host${path}`, { ...init, headers: proxyHeaders });
+      if (res.status !== 404) return res;
+    }
+    throw err;
+  }
+}
+
 export async function fetchNioxsHostModels(hostUrl = DEFAULT_NIOXS_HOST_URL, hostToken = "") {
   const baseUrl = normalizeNioxsHostUrl(hostUrl);
   const headers = {};
   if (String(hostToken || "").trim()) {
     headers.Authorization = `Bearer ${String(hostToken).trim()}`;
   }
-  const res = await fetch(`${baseUrl}/v1/models`, { headers });
+  const res = await fetchNioxsEndpoint(baseUrl, "/v1/models", { headers });
   if (!res.ok) {
     throw new Error(`NioXS Host returned HTTP ${res.status} from ${baseUrl}/v1/models`);
   }
@@ -80,7 +94,7 @@ async function streamNioxsHostChat(
     headers.Authorization = `Bearer ${cfg.hostToken}`;
   }
 
-  const res = await fetch(`${baseUrl}/v1/chat/completions`, {
+  const res = await fetchNioxsEndpoint(baseUrl, "/v1/chat/completions", {
     method: "POST",
     headers,
     signal,
