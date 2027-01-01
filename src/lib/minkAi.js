@@ -910,7 +910,10 @@ Resume Summary:`;
 
 export function cleanMinkOutput(rawText, sectionType, experienceFormat = "bullets") {
   let text = String(rawText || "")
+    .replace(/^Loaded\s+[^\n]+\(\d+(?:\.\d+)?s\)\s*\r?\n?/gim, "")
     .replace(/<think>[\s\S]*?<\/think>/gi, "")
+    .replace(/<\|begin_of_thought\|>[\s\S]*?(?:<\|end_of_thought\|>|<\/think>)/gi, "")
+    .replace(/<\|end_of_solution\|>|<\/\|end_of_solution\|>/gi, "")
     .replace(/^```[a-z]*\n?/i, "")
     .replace(/```$/g, "")
     .replace(/^#{1,6}\s+/gm, "")
@@ -1826,7 +1829,10 @@ export async function generateOutreachWithMink({
   );
 
   return String(fullText || "")
+    .replace(/^Loaded\s+[^\n]+\(\d+(?:\.\d+)?s\)\s*\r?\n?/gim, "")
     .replace(/<think>[\s\S]*?<\/think>/gi, "")
+    .replace(/<\|begin_of_thought\|>[\s\S]*?(?:<\|end_of_thought\|>|<\/think>)/gi, "")
+    .replace(/<\|end_of_solution\|>|<\/\|end_of_solution\|>/gi, "")
     .replace(/^```[a-z]*\n?/i, "")
     .replace(/```$/g, "")
     .replace(/\*\*([^*]+)\*\*/g, "$1")
