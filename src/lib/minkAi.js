@@ -184,6 +184,9 @@ async function streamNioxsHostChat(
       }
     }
   }
+  if (!full.trim()) {
+    throw new Error(`NioXS Host (${model}) returned an empty response. Restart 'nioxs serve' or try another model.`);
+  }
   return full;
 }
 
