@@ -136,6 +136,9 @@ async function streamNioxsHostChat(
       });
       throw new Error(`Model '${missingModel}' is not downloaded on NioXS Host. Run '${pullCommand}' in your terminal.`);
     }
+    if (res.status === 502 && /failed to reach nioxs host|fetch failed|econnrefused/i.test(errMsg)) {
+      throw new Error(`Cannot reach NioXS Host at ${baseUrl} — make sure 'nioxs serve' is running in your terminal.`);
+    }
     throw new Error(`NioXS Host HTTP ${res.status}: ${errMsg}`);
   }
 
@@ -761,6 +764,7 @@ Resume Summary:`;
 
 export function cleanMinkOutput(rawText, sectionType, experienceFormat = "bullets") {
   let text = String(rawText || "")
+    .replace(/<think>[\s\S]*?<\/think>/gi, "")
     .replace(/^```[a-z]*\n?/i, "")
     .replace(/```$/g, "")
     .replace(/^#{1,6}\s+/gm, "")
@@ -1676,6 +1680,7 @@ export async function generateOutreachWithMink({
   );
 
   return String(fullText || "")
+    .replace(/<think>[\s\S]*?<\/think>/gi, "")
     .replace(/^```[a-z]*\n?/i, "")
     .replace(/```$/g, "")
     .replace(/\*\*([^*]+)\*\*/g, "$1")
