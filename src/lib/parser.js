@@ -669,7 +669,9 @@ export function parseJobDescription(rawText, sourceUrl = "") {
     const minMaxRange = text.match(/\bminimum\b[^.\n]{0,40}?([$£€]\s?\d{2,3}(?:,\d{3}|\.\d+)?k?)[^.\n]{0,90}?\bmaximum\b[^.\n]{0,40}?([$£€]?\s?\d{2,3}(?:,\d{3}|\.\d+)?k?)/i);
     const betweenRange = text.match(/\bbetween\s+([$£€]\s?\d{2,3}(?:,\d{3}|\.\d+)?k?)\s+and\s+([$£€]?\s?\d{2,3}(?:,\d{3}|\.\d+)?k?)/i);
     const moneyRange = text.match(/([$£€]\s?\d{2,3}(?:,\d{3}|\.\d+)?k?\s*(?:-|–|to)\s*[$£€]?\s?\d{2,3}(?:,\d{3}|\.\d+)?k?(?:\s*(?:\/|per)\s*(?:year|yr|annum|hour|hr|month))?)/i);
-    const singleMoney = text.match(/([$£€]\s?\d{2,3}(?:,\d{3})+k?(?:\s*\+)?(?:\s*(?:\/|per)\s*(?:year|yr|hour|hr))?)/i);
+    const singleMoney =
+      text.match(/(?:salary|compensation|pay|base|ote|remuneration|hourly|annually|annual|wage|stipend|bonus)\b[^.\n]{0,40}?([$£€]\s?\d{2,3}(?:,\d{3})+k?(?:\s*\+)?(?:\s*(?:\/|per)\s*(?:year|yr|annum|hour|hr|month))?)/i)
+      || text.match(/([$£€]\s?\d{2,3}(?:,\d{3})+k?(?:\s*\+)?\s*(?:\/|per)\s*(?:year|yr|annum|hour|hr|month))/i);
     if (minMaxRange) compensation = `${minMaxRange[1].trim()} - ${minMaxRange[2].trim()}`;
     else if (betweenRange) compensation = `${betweenRange[1].trim()} - ${betweenRange[2].trim()}`;
     else if (moneyRange) compensation = moneyRange[1].replace(/\s+/g, " ").trim();

@@ -125,3 +125,10 @@ test("extracts role, company, and location from LinkedIn Jobs 'at Company — Lo
   assert.equal(jd.company, "AlayaCare");
   assert.equal(jd.location, "Greater Montreal Metropolitan Area");
 });
+
+test("does not treat unrelated dollar figures like $100,000 in company text as compensation", () => {
+  const jd = parseJobDescription("Senior Engineer\nCompany: Yochana\nWe serve $100,000+ enterprise transactions daily with React and Node.js.");
+  assert.equal(jd.compensation, "");
+  const jdWithPay = parseJobDescription("Senior Engineer\nBase salary: $100,000 / year");
+  assert.equal(jdWithPay.compensation, "$100,000 / year");
+});
