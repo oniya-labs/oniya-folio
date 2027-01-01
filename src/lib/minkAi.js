@@ -15,7 +15,6 @@ let loadedTier = _hmr.loadedTier;
 
 export const MINK_TIERS = [
   { id: "mink-1.5b", label: "Mink S (0.5B)", desc: "Local 0.5B model on WebGPU / WASM SIMD" },
-  { id: "rhino-qa", label: "Rhino Lead (Qwen3-1.7B)", desc: "1.7B general & writing model on WebGPU (~1.1 GB, no LoRA)" },
 ];
 
 export const MINK_FLAVORS = [
@@ -70,24 +69,6 @@ export async function ensureMinkEngine(backendPref = "gpu") {
     );
     return { ...entry, artifacts: arts };
   });
-
-  // Expose standalone single-artifact Rhino Lead (Qwen3-1.7B) so selecting it only pulls 1.1 GB instead of the full 13-role herd.
-  const rhinoBase = sdk.DEFAULT_WEB_CATALOG.find((e) => e.id === "rhino");
-  const rhinoLeadArt = rhinoBase?.artifacts?.find((a) => a.filename.includes("rhino-lead-1.7b"));
-  if (rhinoLeadArt && !catalog.some((e) => e.id === "rhino-qa")) {
-    catalog.push({
-      id: "rhino-qa",
-      name: "Rhino Lead (Qwen3-1.7B)",
-      family: "mink",
-      approxSizeMb: 1100,
-      recommendedRamMb: 2000,
-      webCompatible: true,
-      mobileCompatible: true,
-      preferredWebBackend: "webgpu",
-      description: "Standalone Qwen3-1.7B model for resume tailoring, summaries, and cover letters.",
-      artifacts: [rhinoLeadArt],
-    });
-  }
 
   engine = new sdk.NioWebEngine({
     catalog,
