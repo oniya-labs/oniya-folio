@@ -188,10 +188,15 @@
 
   function handleResumeEdit(nextProfile) {
     if (!activeApp) return;
+    const patch = {};
+    if (activeApp.targetTitle && nextProfile.headline !== activeApp.targetTitle) {
+      patch.targetTitle = nextProfile.headline || "";
+    }
     if (activeApp.tailorResult) {
       const nextAfterScore = activeJd ? scoreProfileAgainstJD(nextProfile, activeJd) : activeApp.tailorResult.afterScore;
       const beforeTotal = activeApp.tailorResult.beforeScore?.total ?? 0;
       updateActiveApp({
+        ...patch,
         tailorResult: {
           ...activeApp.tailorResult,
           tailoredProfile: nextProfile,
@@ -200,6 +205,7 @@
         },
       });
     } else {
+      if (Object.keys(patch).length) updateActiveApp(patch);
       onUpdateProfile?.(nextProfile);
     }
   }
