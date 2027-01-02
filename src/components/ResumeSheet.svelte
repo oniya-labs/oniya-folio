@@ -4,7 +4,7 @@
   import { scoreProfileAgainstJD } from "../lib/scorer.js";
   import { tick } from "svelte";
   import { formatSkillLabel } from "../lib/parser.js";
-  import { enhanceWithMink, MINK_FLAVORS } from "../lib/minkAi.js";
+  import { enhanceWithMink, MINK_FLAVORS, minkDisplayName } from "../lib/minkAi.js";
   import { RESUME_TEMPLATES, RESUME_FONTS, RESUME_BACKGROUNDS } from "../lib/templates.js";
 
   const RESUME_FONT_KEY = "oniya-folio-resume-font-v1";
@@ -183,7 +183,7 @@
     aiElapsed = 0;
     stopAiTimer();
     aiTimer = setInterval(() => { aiElapsed += 1; }, 1000);
-    aiStatus = { stage: "loading", pct: 0, label: "Preparing Mink S (0.5B)...", preview: "" };
+    aiStatus = { stage: "loading", pct: 0, label: `Preparing ${minkDisplayName(aiSettings?.tierId)}...`, preview: "" };
     try {
       const enhanced = await enhanceWithMink({
         sectionType,
@@ -1219,7 +1219,7 @@
       <i class="on-icon on-icon-sparkles" style="--on-icon-size:14px;color:var(--on-accent)" aria-hidden="true"></i>
       <span style="font-size:12.5px;font-weight:500;color:{aiStatus.error ? 'var(--on-danger)' : 'var(--on-fg)'}">
         {aiStatus.stage === "generating" && !aiStatus.preview
-          ? `Mink S (0.5B) · Thinking... (${aiElapsed}s)`
+          ? `${aiStatus.label || `${minkDisplayName(aiSettings?.tierId)} · Thinking...`} (${aiElapsed}s)`
           : aiStatus.label}
       </span>
       {#if !aiStatus.error && aiStatus.stage === "downloading"}
@@ -1350,7 +1350,7 @@
         <i class="on-icon on-icon-sparkles" style="--on-icon-size:14px;color:var(--on-accent)" aria-hidden="true"></i>
         <span style="font-size:12.5px;font-weight:500;color:{aiStatus.error ? 'var(--on-danger)' : 'var(--on-fg)'}">
           {aiStatus.stage === "generating" && !aiStatus.preview
-            ? `Mink S (0.5B) · Thinking... (${aiElapsed}s)`
+            ? `${aiStatus.label || `${minkDisplayName(aiSettings?.tierId)} · Thinking...`} (${aiElapsed}s)`
             : aiStatus.label}
         </span>
         {#if aiBusyKey}

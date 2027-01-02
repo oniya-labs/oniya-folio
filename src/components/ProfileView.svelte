@@ -8,7 +8,7 @@
   import { tick } from "svelte";
   import { oniyaDropzone } from "@oniya-labs/ui/svelte";
   import { extractTextFromFile, formatSkillLabel, parseResumeText } from "../lib/parser.js";
-  import { enhanceWithMink, MINK_FLAVORS } from "../lib/minkAi.js";
+  import { enhanceWithMink, MINK_FLAVORS, minkDisplayName } from "../lib/minkAi.js";
 
   let { profile = $bindable(), onSaveProfile, aiSettings = { tierId: "mink-1.5b", backend: "gpu" } } = $props();
   let rawDraft = $state("");
@@ -106,7 +106,7 @@
     enhanceErrorKey = "";
     enhanceErrorMsg = "";
     enhanceElapsed = 0;
-    enhanceStatus = { stage: "loading", label: "Preparing Mink S (0.5B)..." };
+    enhanceStatus = { stage: "loading", label: `Preparing ${minkDisplayName(aiSettings?.tierId)}...` };
     enhanceCtrl = new AbortController();
     enhanceTimer = setInterval(() => { enhanceElapsed += 1; }, 1000);
     try {
@@ -1000,8 +1000,8 @@
       <i class="on-icon on-icon-sparkles" style="--on-icon-size:14px;color:var(--on-accent)" aria-hidden="true"></i>
       <span style="font-size:12.5px;font-weight:500;color:var(--on-fg)">
         {enhanceStatus?.stage === "generating" && !enhanceStatus?.preview
-          ? `Mink S (0.5B) · Thinking... (${enhanceElapsed}s)`
-          : enhanceStatus?.label || `Mink S (0.5B) · Thinking... (${enhanceElapsed}s)`}
+          ? `${enhanceStatus?.label || `${minkDisplayName(aiSettings?.tierId)} · Thinking...`} (${enhanceElapsed}s)`
+          : enhanceStatus?.label || `${minkDisplayName(aiSettings?.tierId)} · Thinking... (${enhanceElapsed}s)`}
       </span>
       <button
         type="button"
