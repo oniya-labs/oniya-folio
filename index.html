@@ -4,6 +4,25 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Oniya Folio — Resume & JD Match Studio</title>
+    <script>
+      (function () {
+        try {
+          var el = document.documentElement;
+          var t = localStorage.getItem("oniya-folio-theme-v1");
+          var p = localStorage.getItem("oniya-folio-preset-v1");
+          if (t === "dark" || t === "light") el.setAttribute("data-on-theme", t);
+          if (p === "none") {
+            el.removeAttribute("data-on-preset");
+            el.setAttribute("data-on-palette", "blue");
+          } else if (p) {
+            el.setAttribute("data-on-preset", p);
+            el.removeAttribute("data-on-palette");
+          } else if (t === "dark") {
+            el.setAttribute("data-on-preset", "obsidian");
+          }
+        } catch (e) {}
+      })();
+    </script>
     <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="stylesheet" href="./assets/fonts.css" />
     <link rel="stylesheet" href="./assets/oniya.css" />
