@@ -27,7 +27,9 @@ export function normalizeNioxsHostUrl(url = DEFAULT_NIOXS_HOST_URL) {
   if (!u) return DEFAULT_NIOXS_HOST_URL;
   u = u.replace(/^ws:\/\//i, "http://").replace(/^wss:\/\//i, "https://");
   if (!/^https?:\/\//i.test(u)) u = `http://${u}`;
-  return u.replace(/\/+$/, "");
+  return u
+    .replace(/\/+$/, "")
+    .replace(/\/(?:v1\/ws\/cli|ws\/cli|v1\/models|v1\/chat\/completions|v1)$/i, "");
 }
 
 export function setActiveAiConfig(cfg = {}) {

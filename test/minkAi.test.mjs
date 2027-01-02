@@ -106,6 +106,7 @@ test("buildOutreachPrompt builds tailored cover letter and recruiter kudos promp
 test("NioXS Host config normalizes URL, toggles active state, and updates display name", () => {
   assert.equal(normalizeNioxsHostUrl("192.168.1.50:7460/"), "http://192.168.1.50:7460");
   assert.equal(normalizeNioxsHostUrl("http://127.0.0.1:7460///"), "http://127.0.0.1:7460");
+  assert.equal(normalizeNioxsHostUrl("ws://127.0.0.1:7460/ws/cli"), "http://127.0.0.1:7460");
 
   setActiveAiConfig({
     provider: "nioxs-host",
