@@ -24,6 +24,7 @@
       hostUrl: DEFAULT_NIOXS_HOST_URL,
       hostToken: "",
       hostModel: "",
+      hostTransport: "ws",
     }),
     tursoConfig = $bindable({ url: "", token: "", lastSyncedAt: 0 }),
     syncBusy = false,
@@ -397,7 +398,7 @@
           />
         </div>
 
-        <div class="on-field" style="grid-column:1 / -1">
+        <div class="on-field">
           <label class="on-label" for="nioxs-host-model">NioXS Model</label>
           {#if hostModels.length > 0}
             <select
@@ -424,6 +425,21 @@
               }}
             />
           {/if}
+        </div>
+
+        <div class="on-field">
+          <label class="on-label" for="nioxs-host-transport">Connection Protocol</label>
+          <select
+            id="nioxs-host-transport"
+            class="on-select"
+            value={aiSettings.hostTransport || "ws"}
+            onchange={(e) => {
+              aiSettings = { ...aiSettings, hostTransport: e.currentTarget.value };
+            }}
+          >
+            <option value="ws">WebSocket (ws:// — NioXS CLI)</option>
+            <option value="http">HTTP (http:// — OpenAI SSE API)</option>
+          </select>
         </div>
       {:else}
         <div class="on-field">

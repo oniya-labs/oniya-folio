@@ -13,6 +13,7 @@ const _hmr = (globalThis.__oniyaMinkState ??= {
     hostUrl: "http://127.0.0.1:7460",
     hostToken: "",
     hostModel: "",
+    hostTransport: "ws",
   },
 });
 let engine = _hmr.engine;
@@ -24,6 +25,7 @@ export const DEFAULT_NIOXS_HOST_URL = "http://127.0.0.1:7460";
 export function normalizeNioxsHostUrl(url = DEFAULT_NIOXS_HOST_URL) {
   let u = String(url || DEFAULT_NIOXS_HOST_URL).trim();
   if (!u) return DEFAULT_NIOXS_HOST_URL;
+  u = u.replace(/^ws:\/\//i, "http://").replace(/^wss:\/\//i, "https://");
   if (!/^https?:\/\//i.test(u)) u = `http://${u}`;
   return u.replace(/\/+$/, "");
 }
@@ -34,6 +36,7 @@ export function setActiveAiConfig(cfg = {}) {
     hostUrl: normalizeNioxsHostUrl(cfg?.hostUrl || DEFAULT_NIOXS_HOST_URL),
     hostToken: String(cfg?.hostToken || "").trim(),
     hostModel: String(cfg?.hostModel || "").trim(),
+    hostTransport: cfg?.hostTransport === "http" ? "http" : "ws",
   };
   return _hmr.aiConfig;
 }
@@ -214,23 +217,25 @@ async function streamNioxsHostChat(
       ? `${systemPrompt}\n/no_think`
       : systemPrompt;
 
-  try {
-    return await streamNioxsHostWs(
-      {
-        baseUrl,
-        hostToken: cfg.hostToken,
-        model,
-        systemPrompt: effectiveSystemPrompt,
-        userPrompt,
-        maxTokens,
-        signal,
-        onStage,
-      },
-      onToken
-    );
-  } catch (wsErr) {
-    if (wsErr?.name === "AbortError" || wsErr?.message !== "WS_CONNECT_FAILED") {
-      throw wsErr;
+  if (cfg.hostTransport !== "http") {
+    try {
+      return await streamNioxsHostWs(
+        {
+          baseUrl,
+          hostToken: cfg.hostToken,
+          model,
+          systemPrompt: effectiveSystemPrompt,
+          userPrompt,
+          maxTokens,
+          signal,
+          onStage,
+        },
+        onToken
+      );
+    } catch (wsErr) {
+      if (wsErr?.name === "AbortError" || wsErr?.message !== "WS_CONNECT_FAILED") {
+        throw wsErr;
+      }
     }
   }
 

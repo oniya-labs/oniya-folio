@@ -102,6 +102,7 @@
           hostUrl: parsed.hostUrl || DEFAULT_NIOXS_HOST_URL,
           hostToken: parsed.hostToken || "",
           hostModel: parsed.hostModel || "",
+          hostTransport: parsed.hostTransport === "http" ? "http" : "ws",
         };
       }
     } catch {}
@@ -113,6 +114,7 @@
       hostUrl: DEFAULT_NIOXS_HOST_URL,
       hostToken: "",
       hostModel: "",
+      hostTransport: "ws",
     };
   }
 
