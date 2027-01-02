@@ -155,6 +155,8 @@ async function streamNioxsHostWs(
       if (msg.type === "chunk" && msg.content) {
         full += msg.content;
         onToken?.(msg.content);
+      } else if (msg.type === "status" && msg.message) {
+        onStage?.(String(msg.message).trim());
       } else if (msg.type === "error") {
         settled = true;
         cleanup();
@@ -1273,10 +1275,18 @@ export async function enhanceWithMink({
     (tok) => {
       fullText += tok;
       tokenCount += 1;
+      const tailSnippet = fullText
+        .replace(/<\|begin_of_thought\|>|<\|end_of_thought\|>|<think>|<\/think>/gi, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(-56);
+      const isThinking = /<think>|<\|begin_of_thought\|>/i.test(fullText) && !/<\/think>|<\|end_of_thought\|>/i.test(fullText);
       onProgress?.({
         stage: "generating",
         pct: Math.min(95, Math.round((tokenCount / (sectionType === "exp" ? 220 : 140)) * 100)),
-        label: `Generating with ${disp}${modeTag} (${tokenCount} tokens)...`,
+        label: isThinking
+          ? `${disp} · Thinking: ${tailSnippet ? `…${tailSnippet}` : `(${tokenCount} tokens)`}`
+          : `Generating with ${disp}${modeTag} (${tokenCount} tokens)...`,
         preview: fullText,
       });
       onToken?.(fullText);
@@ -1825,10 +1835,18 @@ export async function generateOutreachWithMink({
     (tok) => {
       fullText += tok;
       tokenCount += 1;
+      const tailSnippet = fullText
+        .replace(/<\|begin_of_thought\|>|<\|end_of_thought\|>|<think>|<\/think>/gi, " ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(-56);
+      const isThinking = /<think>|<\|begin_of_thought\|>/i.test(fullText) && !/<\/think>|<\|end_of_thought\|>/i.test(fullText);
       onProgress?.({
         stage: "generating",
         pct: Math.min(95, Math.round((tokenCount / maxTokens) * 100)),
-        label: `Generating (${tokenCount} tokens)...`,
+        label: isThinking
+          ? `Thinking: ${tailSnippet ? `…${tailSnippet}` : `(${tokenCount} tokens)`}`
+          : `Generating (${tokenCount} tokens)...`,
         preview: fullText,
       });
       onToken?.(fullText);
